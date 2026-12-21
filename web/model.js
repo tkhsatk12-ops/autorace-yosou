@@ -6,7 +6,7 @@
   const SITUATION = { 0: "良", 1: "湿", 2: "風", 3: "オイル", 4: "荒", 5: "斑" };
 
   const DEFAULT_SETTINGS = {
-    w: { trial: 30, raceTime: 20, recent: 20, record: 15, start: 15 },
+    w: { trial: 30, raceTime: 20, recent: 20, record: 15, start: 15, track: 15 },
     marketMix: 30,   // オッズ(人気)をどれだけ混ぜるか 0-100%
     sharpness: 55,   // 力の差をどれだけ確率に反映するか
     points2: 6,      // 2連単の表示点数
@@ -20,6 +20,7 @@
     { key: "recent", label: "近況", desc: "直近10走の着順（新しいほど重視）" },
     { key: "record", label: "成績", desc: "2連対率・3連対率・走路別連対率・ランク" },
     { key: "start", label: "ST", desc: "平均スタートタイミング（小さいほど速い）" },
+    { key: "track", label: "適性", desc: "今日の走路状態（良 / 湿・斑）が得意か。良と湿の連対率の差と、直近5走ずつの平均着順の差" },
   ];
 
   const num = (v) => {
@@ -91,6 +92,19 @@
     const condRuns = (wet ? r180.wetTrackOdds : r180.goodTrackOdds)?.runCount || 0;
     const rate2 = num(win.rate2) ?? num(p.rate2);
     const rate3 = num(win.rate3) ?? num(p.rate3);
+    // 走路適性: 良と湿の差 (走った回数が少ないほど本人の通算連対率に寄せて割り引く)
+    const SHRINK = 10;
+    const shrunk = (o) => {
+      const r = num(o?.rate2), n = o?.runCount || 0, prior = rate2 ?? 25;
+      return r === null ? prior : (r * n + prior * SHRINK) / (n + SHRINK);
+    };
+    const goodR = r180.goodTrackOdds, wetR = r180.wetTrackOdds;
+    const rateDiff = shrunk(wetR) - shrunk(goodR);           // +なら湿が得意
+    const gAve = num(prog.good5?.[code]?.aveOrder), wAve = num(prog.wet5?.[code]?.aveOrder);
+    const orderDiff = gAve !== null && wAve !== null ? (gAve - wAve) * 10 * 0.5 : null; // 1着差≒10%、少数なので半分
+    const wetApt = orderDiff !== null ? 0.6 * rateDiff + 0.4 * orderDiff : rateDiff;
+    const track = wet ? wetApt : -wetApt;
+
     let record = null;
     if (rate2 !== null) {
       const cr = condRuns >= 5 && condRate !== null ? condRate : rate2;
@@ -109,16 +123,19 @@
       record,
       rate2,
       rate3,
+      goodRate: num(goodR?.rate2), goodRuns: goodR?.runCount || 0,
+      wetRate: num(wetR?.rate2), wetRuns: wetR?.runCount || 0,
+      goodAve: gAve, wetAve: wAve,
       condRate,
       orders: allHist.map((r) => (r.accidentName ? "失" : r.order)).join("·"),
       raw: { trial: predPer100 !== null ? -predPer100 * runDist : null,
              raceTime: raceAvg !== null ? -raceAvg * runDist : null,
-             recent, record, start: st !== null ? -st : null },
+             recent, record, start: st !== null ? -st : null, track },
     };
   }
 
   // 各要素をレース内で標準化 (std に下限をつけて小さな差を過大評価しない)
-  const STD_FLOOR = { trial: 0.25, raceTime: 0.25, recent: 1.0, record: 4.0, start: 0.02 };
+  const STD_FLOOR = { trial: 0.25, raceTime: 0.25, recent: 1.0, record: 4.0, start: 0.02, track: 8.0 };
   function zscores(vals, key) {
     const ok = vals.filter((v) => v !== null);
     const m = mean(ok);

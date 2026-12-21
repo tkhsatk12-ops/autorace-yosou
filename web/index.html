@@ -82,6 +82,8 @@ h3{margin:0 0 10px;font-size:15px}
 .list .w span{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:3px}
 .list .w span i{display:block;height:100%;border-radius:2px;background:var(--acc)}
 .best{font-weight:700;color:var(--acc)}
+.apt{display:inline-block;font-size:10.5px;font-weight:700;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:0;line-height:1.5;background:#3d8bff;color:#fff}
+.apt.ng{background:var(--line);color:var(--mute)}
 .list tr.open td{background:var(--soft)}
 .list tr.d td{padding:0 4px 12px;border-top:0;background:var(--soft);white-space:normal;text-align:left}
 .dt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px;font-size:12px;color:var(--mute)}
@@ -132,7 +134,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:34px;margin:0}
 const M = window.YosouModel;
 const KEY = "autoYosouSettings.v1";
 const MARKS = ["◎", "○", "▲", "△"];
-const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4" };
+const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff" };
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
 let view = { bet: "rt3", sort: "p", open: null };
@@ -239,7 +241,7 @@ function render() {
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
-      <td class="nm"><b>${esc(r.name)}</b><small>${esc(r.rank)}・${esc(r.lg)}</small></td>
+      <td class="nm"><b>${esc(r.name)}</b><small>${esc(r.rank)}・${esc(r.lg)}${aptBadge(r, out.wet)}</small></td>
       <td class="n">${r.handicap}</td><td class="n ${f.trial !== null && f.trial === bTrial ? "best" : ""}">${fx(f.trial, 2)}</td>
       <td class="n ${f.st !== null && f.st === bSt ? "best" : ""}">${fx(f.st, 2)}</td>
       <td class="w"><b>${pct(r.winP, 0)}</b>%<span><i style="width:${(r.winP / maxP) * 100}%"></i></span></td></tr>`;
@@ -247,6 +249,8 @@ function render() {
       row += `<tr class="d"><td colspan="7"><div class="dt">
         <div>予想タイム<b>${fx(f.predPer100, 3)}</b></div><div>2連対率<b>${fx(f.rate2, 1)}%</b></div>
         <div>単勝<b>${r.tnsOdds ? fx(r.tnsOdds, 1) : "-"}</b></div><div>人気の勝率<b>${r.marketP !== null ? pct(r.marketP, 0) + "%" : "-"}</b></div></div>
+        <div class="dt"><div>良 2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿 2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
+        <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
         ${M.FACTORS.map((fa) => {
           const z = Math.max(-2, Math.min(2, r.z[fa.key])), w = Math.abs(z) / 4 * 100;
@@ -289,6 +293,13 @@ function render() {
   }
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
+}
+
+function aptBadge(r, wet) {
+  const z = r.z.track, k = wet ? "湿" : "良";
+  if (z >= 1) return `<span class="apt">${k}得意</span>`;
+  if (z <= -1) return `<span class="apt ng">${k}苦手</span>`;
+  return "";
 }
 
 function slider(id, label, val, min, max, step) {
