@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>オート予想</title>
-<meta name="claude:search" content="オートレースの自分用予想アプリ。一番上に本命・対抗の印とおすすめの2連単・3連単を出し、その下に試走タイム・スタート・勝率を並べた選手一覧、推定的中率と期待値つきの買い目表が続く。要素の重みはスライダーで調整できる。">
+<meta name="claude:search" content="オートレースの自分用予想アプリ。一番上に本命・対抗の印とおすすめの2連単・3連単、予想コメントを出し、その下に試走タイム・スタート・勝率を並べた選手一覧、推定的中率と期待値つきの買い目表、当たれば必ずプラスになるよう予算を配分する「負けない買い方」が続く。要素の重みはスライダーで調整できる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -118,6 +118,21 @@ details summary::after{content:"＋";color:var(--mute)}details[open] summary::af
 input[type=range]{width:100%;accent-color:var(--acc);height:34px;margin:0}
 .grp{font-size:12px;color:var(--mute);margin:12px 0 2px}
 .reset{margin-top:10px;height:40px;padding:0 16px;border-radius:10px;background:var(--soft)}
+.cm{margin:0;display:grid;grid-template-columns:3em minmax(0,1fr);gap:8px 10px;font-size:14.5px;line-height:1.65}
+.cm dt{font-size:12px;font-weight:700;color:var(--mute);padding-top:3px}
+.cm dd{margin:0}
+.cm dt.k{color:var(--acc)}.cm dd.k{font-weight:700}
+.lv{font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;background:var(--soft);margin-left:6px}
+.lv.hard{background:var(--acc);color:#fff}
+h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
+.bud{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.bud button{height:36px;padding:0 12px;border-radius:8px;background:var(--soft);font:600 13.5px "Inter Tight","Noto Sans JP"}
+.bud button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bud input{width:6.5em;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:16px "Inter Tight";padding:0 8px;text-align:right}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.big3 div{background:var(--soft);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--mute)}
+.big3 b{display:block;font:700 19px "Inter Tight";color:var(--ink)}
+.big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
 </style>
 </head>
@@ -129,15 +144,18 @@ input[type=range]{width:100%;accent-color:var(--acc);height:34px;margin:0}
 </header>
 <main><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
 <script src="model.js"></script>
+<script src="advisor.js"></script>
 <script>
 {
 const M = window.YosouModel;
+const A = window.YosouAdvisor;
 const KEY = "autoYosouSettings.v1";
 const MARKS = ["◎", "○", "▲", "△"];
 const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff" };
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
-let view = { bet: "rt3", sort: "p", open: null };
+let view = { bet: "rt3", sort: "p", open: null, sb: "rt3", sm: "p" };
+const BUDGETS = [500, 1000, 3000, 5000, 10000];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const car = (n) => `<span class="car c${Number(n) || 0}">${esc(n)}</span>`;
@@ -230,6 +248,12 @@ function render() {
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
     ${val.length ? `<dt>妙味</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl></section>`;
 
+  // 予想コメント
+  const ad = A.advise(out);
+  if (ad) h += `<section><h3>予想コメント<span class="lv ${ad.level === "堅い" ? "hard" : ""}">${ad.level}</span></h3><dl class="cm">${ad.lines.map((l) =>
+    `<dt class="${l.k === "結論" ? "k" : ""}">${esc(l.k)}</dt><dd class="${l.k === "結論" ? "k" : ""}">${esc(l.t)}</dd>`).join("")}</dl>
+    <p class="note">データとこのアプリの予想スコアから自動で書いたコメントです。</p></section>`;
+
   // 選手一覧
   const best = (key, lower) => {
     const vals = out.riders.map((r) => r.f[key]).filter((x) => x !== null);
@@ -283,6 +307,9 @@ function render() {
   h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>平均期待値<b>${fx(ret, 2)}</b></span>` : ""}</div>
     <p class="note">期待値 = 的中率×オッズ（緑は${settings.minEV.toFixed(1)}以上）。${sortEv ? "" : "点線より下は点数外。"}</p></section>`;
 
+  // 負けない買い方
+  h += safeSection(out);
+
   // 参考
   if (od) {
     const e = od.expect || {};
@@ -293,6 +320,24 @@ function render() {
   }
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
+}
+
+function safeSection(out) {
+  let h = `<section><h3>負けない買い方<small>当たればどれでもプラス</small></h3>`;
+  if (!out.hasMarket) return h + `<p class="note">オッズ発表後に計算します。</p></section>`;
+  const bud = settings.budget || 1000;
+  h += `<div class="bud">${BUDGETS.map((b) => `<button data-bud="${b}" aria-pressed="${b === bud}">${b.toLocaleString()}円</button>`).join("")}
+    <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${bud}" aria-label="予算（円）"></div>
+    <div class="bar"><div class="seg"><button data-sb="rtw" aria-pressed="${view.sb === "rtw"}">2連単</button><button data-sb="rt3" aria-pressed="${view.sb === "rt3"}">3連単</button></div>
+    <div class="seg"><button data-sm="p" aria-pressed="${view.sm === "p"}">的中率重視</button><button data-sm="ev" aria-pressed="${view.sm === "ev"}">回収重視</button></div></div>`;
+  const s = A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, view.sm, 1.1);
+  if (!s) return h + `<p class="note">この予算・条件では、どれが当たってもプラスになる組み合わせが作れません。予算を増やすか、見送りがおすすめです。</p></section>`;
+  h += `<table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
+    `<tr><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(b.odds, 1)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n">${b.payout.toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>的中率<b>${pct(s.hitP, 0)}%</b></div>
+    <div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div></div>
+    <p class="note">オッズの逆数に合わせて100円単位で配分し、どれが当たっても投資額の1.1倍以上戻るようにしています。外れれば投資額は失います（${s.bets.length}点で外れる確率${pct(1 - s.hitP, 0)}%）。${view.sm === "ev" ? "回収重視は期待値1以上の組だけで作るので、的中率は下がります。" : ""}オッズは締切まで動くので、買う直前に確認してください。</p></section>`;
+  return h;
 }
 
 function aptBadge(r, wet) {
@@ -329,7 +374,15 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.r) { cur.r = Number(b.dataset.r); drawRaces(); loadRace(); }
   else if (b.dataset.b) { view.bet = b.dataset.b; render(); }
   else if (b.dataset.s) { view.sort = b.dataset.s; render(); }
+  else if (b.dataset.sb) { view.sb = b.dataset.sb; render(); }
+  else if (b.dataset.sm) { view.sm = b.dataset.sm; render(); }
+  else if (b.dataset.bud) { settings.budget = Number(b.dataset.bud); save(); render(); }
   else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "budget") return;
+  const v = Math.max(100, Math.round(Number(e.target.value) / 100) * 100 || 1000);
+  settings.budget = v; save(); render();
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
