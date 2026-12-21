@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>オート予想</title>
+<meta name="claude:search" content="オートレースの自分用予想アプリ。出走表の試走タイム、競走タイム、スタート、近況、成績をスコア化して選手をランキング表示し、オッズと合わせて2連単・3連単の推定的中率と期待値を一覧にする。要素の重みはスライダーで調整できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2ee,#121315);--card:light-dark(#fff,#1c1e21);--ink:light-dark(#16171a,#eceae4);
+--mute:light-dark(#6b6c70,#9a9a98);--line:light-dark(#e2e0da,#2c2e32);--acc:#ff5a1f;--good:light-dark(#0b7a43,#4fd68f);
+--track:#23262b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.num,.big{font-family:"Inter Tight","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--track);color:#f4f2ec;padding:14px 16px 0;position:sticky;top:0;z-index:5}
+header h1{margin:0;font:700 22px/1.1 "Inter Tight","Noto Sans JP",sans-serif;display:flex;align-items:baseline;gap:10px}
+header h1 span{font:400 12px "Noto Sans JP";color:#aaa}
+.scroll{overflow-x:auto;display:flex;gap:6px;padding:10px 0;scrollbar-width:none}
+.scroll button{flex:none}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:999px;border:1px solid #444;background:transparent;min-height:40px;padding:0 14px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#venues button{border-color:#555;color:#ddd}
+#venues button[aria-pressed=true]{background:#f4f2ec;color:#16171a;border-color:#f4f2ec;font-weight:700}
+#races{border-top:1px solid #34373d}
+#races button{min-width:44px;padding:0 10px;border-color:#444;color:#ccc}
+#races button.done{opacity:.45}
+#races button.odds{border-color:var(--acc)}
+#races button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;opacity:1}
+main{max-width:860px;margin:0 auto;padding:14px 12px 60px}
+.note{font-size:13px;color:var(--mute);margin:4px 0 10px}
+.banner{background:#fff2c2;color:#5a4300;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+.racehead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:4px 0 12px}
+.racehead h2{margin:0;font:700 30px/1.05 "Inter Tight","Noto Sans JP",sans-serif}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 8px;background:var(--line)}
+.tag.wet{background:#1f6fd1;color:#fff}
+section{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px;border:1px solid var(--line)}
+section h3{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.car{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;font:700 15px "Inter Tight";flex:none;border:1px solid rgba(0,0,0,.25)}
+.c1{background:#fff;color:#111}.c2{background:#111;color:#fff;border-color:#666}.c3{background:#e0262b;color:#fff}.c4{background:#1f5fd1;color:#fff}
+.c5{background:#f5d10c;color:#111}.c6{background:#1d9a48;color:#fff}.c7{background:#f28a1c;color:#111}.c8{background:#f07fb5;color:#111}
+.rider{display:grid;grid-template-columns:28px 30px minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.rider:first-of-type{border-top:0}
+.pos{font:700 20px "Inter Tight";color:var(--mute);text-align:center}
+.rider.top .pos{color:var(--acc)}
+.nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm small{font-weight:400;color:var(--mute);margin-left:6px}
+.pct{text-align:right}
+.pct b{font:700 22px "Inter Tight"}
+.pct small{display:block;font-size:12px;color:var(--mute)}
+.meta{grid-column:3/5;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 12px}
+.meta b{color:var(--ink);font-weight:500}
+.winbar{grid-column:1/5;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.winbar i{display:block;height:100%;background:var(--acc)}
+.fz{grid-column:3/5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.fz div{font-size:11px;color:var(--mute)}
+.fz span{display:block;height:5px;background:var(--line);border-radius:3px;position:relative;margin-top:2px}
+.fz span i{position:absolute;top:0;bottom:0;border-radius:3px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px}
+.seg button{border:0;min-height:34px;padding:0 12px;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:500;border-top:0}
+th:first-child,td:first-child{text-align:left}
+td .car{width:22px;height:22px;font-size:13px;margin-right:2px}
+td.ev.hi{color:var(--good);font-weight:700}
+tr.buy td:first-child{box-shadow:inset 3px 0 var(--acc);padding-left:8px}
+.sum{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mute)}
+.sum b{font:700 18px "Inter Tight";color:var(--ink)}
+.ref{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.ref dt{color:var(--mute)}.ref dd{margin:0}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+.sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;align-items:center;gap:8px;margin:6px 0}
+.sl label{font-size:14px}.sl output{text-align:right;font-family:"Inter Tight"}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.empty{text-align:center;color:var(--mute);padding:40px 0}
+@media(prefers-reduced-motion:no-preference){.winbar i{transition:width .3s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>オート予想 <span id="upd">読み込み中…</span></h1>
+  <div class="scroll" id="venues"></div>
+  <div class="scroll" id="races"></div>
+</header>
+<main id="main"><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
+<script src="model.js"></script>
+<script>
+{
+const M = window.YosouModel;
+const KEY = "autoYosouSettings.v1";
+let settings = load();
+let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
+let view = { bet: "rt3", sort: "p" };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const car = (n) => `<span class="car c${Number(n) || 0}">${esc(n)}</span>`;
+const pct = (p, d = 1) => (p * 100).toFixed(d);
+const fx = (v, d) => (v === null || v === undefined || !Number.isFinite(v) ? "-" : v.toFixed(d));
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s) return Object.assign({}, M.DEFAULT_SETTINGS, s, { w: Object.assign({}, M.DEFAULT_SETTINGS.w, s.w) });
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS));
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
+
+async function getJSON(path) {
+  const r = await fetch(path + (path.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function loadIndex() {
+  try { index = await getJSON(base + "index.json"); }
+  catch (e) {
+    if (base === "data/") { base = "sample/"; sample = true; return loadIndex(); }
+    $("content").innerHTML = '<p class="empty">データが読めませんでした。</p>'; return;
+  }
+  sample = sample || !!index.sample;
+  $("upd").textContent = "更新 " + (index.updatedAt || "").replace("T", " ").slice(5, 16);
+  const vs = index.venues || [];
+  if (!vs.length) { $("venues").innerHTML = ""; $("races").innerHTML = ""; $("content").innerHTML = '<p class="empty">本日の開催はありません。</p>'; return; }
+  if (!vs.find((v) => v.placeKey === cur.v)) cur.v = vs[0].placeKey;
+  drawVenues();
+  const v = vs.find((x) => x.placeKey === cur.v);
+  if (!cur.r || !v.races.find((r) => r.raceNo === cur.r)) cur.r = nextRace(v);
+  drawRaces();
+  await loadRace();
+}
+
+function nextRace(v) {
+  const up = v.races.find((r) => !r.done);
+  return (up || v.races[v.races.length - 1] || {}).raceNo;
+}
+
+function drawVenues() {
+  $("venues").innerHTML = index.venues.map((v) =>
+    `<button data-v="${esc(v.placeKey)}" aria-pressed="${v.placeKey === cur.v}">${esc(v.placeName)}${v.nighter ? " ☾" : ""} <small>${v.nowRaceNo ? esc(v.nowRaceNo) + "R" : ""}</small></button>`).join("");
+}
+function drawRaces() {
+  const v = index.venues.find((x) => x.placeKey === cur.v);
+  $("races").innerHTML = v.races.map((r) =>
+    `<button data-r="${r.raceNo}" class="${r.done ? "done" : ""} ${r.hasOdds && !r.done ? "odds" : ""}" aria-pressed="${r.raceNo === cur.r}">${r.raceNo}R</button>`).join("");
+  $("races").querySelector("[aria-pressed=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+async function loadRace() {
+  const v = index.venues.find((x) => x.placeKey === cur.v);
+  if (!cur.r) { $("content").innerHTML = '<p class="empty">出走表がまだありません。</p>'; return; }
+  try { race = await getJSON(`${base}${v.date}/${v.placeKey}/${cur.r}.json`); }
+  catch (e) { $("content").innerHTML = '<p class="empty">このレースのデータがまだありません。</p>'; return; }
+  render();
+}
+
+const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4" };
+
+function render() {
+  const v = index.venues.find((x) => x.placeKey === cur.v);
+  const out = M.predict(race, settings);
+  const od = race.odds;
+  const sit = M.SITUATION[race.situationCode] ?? "-";
+  const trialDone = out.riders.some((r) => r.f.trial !== null);
+  let h = "";
+  if (sample) h += `<div class="banner">サンプルデータ（飯塚 12/21 8R の実データ）を表示中。自動取得を設定すると当日のレースが出ます。</div>`;
+  h += `<div class="racehead"><h2>${esc((race.placeName || "").replace(/[\s　]+/g, ""))} ${race.raceNo}R</h2>
+    <span class="tag ${out.wet ? "wet" : ""}">${esc(sit)}走路</span>
+    ${race.raceName ? `<span class="tag">${esc(race.raceName)}</span>` : ""}
+    <span class="tag">${out.distance}m</span>
+    <span class="tag">${od ? (od.final ? "確定オッズ" : "オッズ " + esc((od.updatedAt || "").slice(11, 16))) : "オッズ未取得"}</span></div>`;
+  if (!trialDone) h += `<p class="note">試走前のため、試走タイムの代わりに最近の競走タイムで計算しています。</p>`;
+  if (!out.hasMarket) h += `<p class="note">オッズがまだ無いので、オッズ考慮なし・期待値なしで表示しています。</p>`;
+
+  // ランキング
+  h += `<section><h3>予想ランキング <span class="note" style="margin:0">勝率 = 予想スコア${out.hasMarket ? "＋オッズ" + settings.marketMix + "%" : ""}</span></h3>`;
+  h += out.ranked.map((r, i) => {
+    const f = r.f;
+    const bars = M.FACTORS.map((fa) => {
+      const zv = Math.max(-2, Math.min(2, r.z[fa.key]));
+      const w = Math.abs(zv) / 4 * 100, left = zv >= 0 ? 50 : 50 - w;
+      return `<div>${fa.label}<span><i style="left:${left}%;width:${w}%;background:${FCOL[fa.key]}"></i></span></div>`;
+    }).join("");
+    return `<div class="rider ${i === 0 ? "top" : ""}">
+      <div class="pos">${i + 1}</div>${car(r.carNo)}
+      <div class="nm">${esc(r.name)}<small>${esc(r.rank)}・${esc(r.lg)}</small></div>
+      <div class="pct"><b>${pct(r.winP)}</b>%<small>${r.tnsOdds ? "単" + fx(r.tnsOdds, 1) : ""}</small></div>
+      <div class="meta"><span>ハンデ<b class="num">${r.handicap}m</b></span><span>試走<b class="num">${fx(f.trial, 2)}</b></span>
+        <span>予想T<b class="num">${fx(f.predPer100, 3)}</b></span><span>ST<b class="num">${fx(f.st, 3)}</b></span>
+        <span>近10走<b class="num">${esc(f.orders) || "-"}</b></span><span>2連率<b class="num">${fx(f.rate2, 1)}</b></span></div>
+      <div class="fz">${bars}</div>
+      <div class="winbar"><i style="width:${Math.min(100, r.winP * 100 / out.ranked[0].winP)}%"></i></div></div>`;
+  }).join("");
+  h += `<p class="note">各バーは出走メンバー内での強み（右に伸びるほど有利）。予想T = 試走＋本人の試走→競走の差（100mあたり）。</p></section>`;
+
+  // 買い目
+  const list = (view.bet === "rtw" ? out.exacta : out.trifecta).slice();
+  const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
+  const byP = list.slice(0, nPts);
+  let rows;
+  if (view.sort === "ev" && out.hasMarket) {
+    rows = list.filter((x) => x.ev !== null && x.p >= (view.bet === "rtw" ? 0.02 : 0.005)).sort((a, b) => b.ev - a.ev).slice(0, nPts);
+  } else rows = byP;
+  const buySet = new Set(byP.filter((x) => x.ev === null || x.ev >= settings.minEV).map((x) => x.combo.join("-")));
+  const hit = rows.reduce((s, x) => s + x.p, 0);
+  const evs = rows.filter((x) => x.ev !== null);
+  const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
+  h += `<section><h3>買い目
+    <span class="seg" id="betSeg"><button data-b="rtw" aria-pressed="${view.bet === "rtw"}">2連単</button><button data-b="rt3" aria-pressed="${view.bet === "rt3"}">3連単</button></span>
+    <span class="seg" id="sortSeg"><button data-s="p" aria-pressed="${view.sort === "p"}">的中率順</button><button data-s="ev" aria-pressed="${view.sort === "ev"}" ${out.hasMarket ? "" : "disabled"}>期待値順</button></span></h3>
+    <table><thead><tr><th>組番</th><th>推定的中率</th><th>オッズ</th><th>期待値</th><th>累計</th></tr></thead><tbody>`;
+  let cum = 0;
+  h += rows.map((x) => {
+    cum += x.p;
+    const k = x.combo.join("-");
+    return `<tr class="${buySet.has(k) ? "buy" : ""}"><td>${x.combo.map(car).join("")}</td><td class="num">${pct(x.p)}%</td>
+      <td class="num">${x.odds ? fx(x.odds, 1) : "-"}</td><td class="num ev ${x.ev !== null && x.ev >= settings.minEV ? "hi" : ""}">${x.ev !== null ? fx(x.ev, 2) : "-"}</td><td class="num">${pct(cum, 0)}%</td></tr>`;
+  }).join("");
+  h += `</tbody></table>
+    <div class="sum"><span>${rows.length}点で的中率 <b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>平均期待値 <b>${fx(ret, 2)}</b></span>` : ""}
+    <span>オレンジ線 = 的中率上位かつ期待値${settings.minEV.toFixed(1)}以上</span></div>
+    <p class="note">期待値 = 推定的中率 × オッズ。1.0を超えると理論上プラス。人気薄の期待値は高く出やすいので、的中率と合わせて見てください。</p></section>`;
+
+  // 参考
+  if (od) {
+    const ex = od.expect || {};
+    const line = (a) => (a && a.length ? a.map(esc).join("　") : "-");
+    h += `<section><h3>参考</h3><dl class="ref">
+      <dt>3連単人気</dt><dd class="num">${(od.pop3 || []).slice(0, 5).map((p) => `${esc(p.no1)}-${esc(p.no2)}-${esc(p.no3)} (${esc(p.odds)})`).join("　") || "-"}</dd>
+      <dt>公式 晴予想</dt><dd class="num">${line(ex.sunny)}</dd><dt>公式 雨予想</dt><dd class="num">${line(ex.rain)}</dd>
+      <dt>公式 AI予想</dt><dd class="num">${line(ex.ai)}</dd></dl></section>`;
+  }
+
+  h += `<p class="note">データ: オートレース公式サイト（${esc((race.fetchedAt || "").replace("T", " ").slice(0, 16))} 取得）。予想は参考です。</p>`;
+  $("content").innerHTML = h;
+}
+
+function drawSettings() {
+  $("settings").innerHTML = `<section><details><summary>予想の調整</summary>
+    <p class="note">重み（合計に対する比率で効きます）</p>
+    ${M.FACTORS.map((f) => slider("w_" + f.key, f.label, settings.w[f.key], 0, 50, 1, f.desc)).join("")}
+    ${slider("marketMix", "オッズ反映", settings.marketMix, 0, 100, 5, "0で自分の予想のみ、100で人気どおり")}
+    ${slider("sharpness", "力差の反映", settings.sharpness, 20, 120, 5, "大きいほど上位に確率が集中")}
+    ${slider("points2", "2連単点数", settings.points2, 1, 20, 1)}
+    ${slider("points3", "3連単点数", settings.points3, 1, 40, 1)}
+    ${slider("minEV", "期待値の目安", settings.minEV, 0.5, 2, 0.1)}
+    <p class="note">オッズ反映: 0で自分の予想のみ、100で人気どおり。力差の反映: 大きいほど上位に確率が集中。</p>
+    <button id="reset" style="border-color:var(--line);margin-top:6px">初期値に戻す</button></details></section>`;
+}
+
+function slider(id, label, val, min, max, step, title) {
+  return `<div class="sl"${title ? ` title="${esc(title)}"` : ""}><label for="${id}">${label}</label>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><output for="${id}">${val}</output></div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.v) { cur.v = b.dataset.v; cur.r = null; loadIndex(); }
+  else if (b.dataset.r) { cur.r = Number(b.dataset.r); drawRaces(); loadRace(); }
+  else if (b.dataset.b) { view.bet = b.dataset.b; render(); }
+  else if (b.dataset.s) { view.sort = b.dataset.s; render(); }
+  else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.type !== "range") return;
+  const v = Number(t.value);
+  if (t.id.startsWith("w_")) settings.w[t.id.slice(2)] = v; else settings[t.id] = v;
+  t.nextElementSibling.textContent = v;
+  save();
+  clearTimeout(window._rt); window._rt = setTimeout(() => { if (race) render(); }, 120);
+});
+drawSettings();
+loadIndex();
+setInterval(() => { if (!sample && document.visibilityState === "visible") loadIndex(); }, 60000);
+}
+</script>
+</body>
+</html>
