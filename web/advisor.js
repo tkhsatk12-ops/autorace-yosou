@@ -75,16 +75,14 @@
 
     // 結論
     const overFav = out.hasMarket && fav.marketP !== null && fav.marketP - fav.modelP >= 0.1;
-    const ex = out.exacta[0], tri = out.trifecta.slice(0, 3);
-    const evOk = out.hasMarket && (out.trifecta.slice(0, 12).some((x) => x.ev >= 1) || out.exacta.slice(0, 6).some((x) => x.ev >= 1));
+    const ex3 = out.exacta.slice(0, 3).map((x) => x.combo.join("-")).join("、");
+    const tri = out.trifecta.slice(0, 5).map((x) => x.combo.join("-")).join("、");
+    const ex3hit = out.exacta.slice(0, 3).reduce((s, x) => s + x.p, 0);
     let concl;
-    if (!out.hasMarket) concl = `${who(fav)}軸。オッズ発表後に買い目を確認。`;
-    else if (level === "堅い" && !evOk) concl = `${who(fav)}は堅いがオッズが低く妙味なし。買うなら3連単を少点数で、無理なら見送り。`;
-    else if (level === "混戦" && !evOk) concl = "混戦で妙味も薄い。見送り推奨。";
-    else if (level === "堅い" || level === "本命有力")
-      concl = `${who(fav)}軸。2連単 ${ex.combo.join("-")} 本線、3連単は ${tri.map((x) => x.combo.join("-")).join("、")} 中心。` +
-        (overFav && sec ? `人気しすぎなので裏の ${sec.carNo}-${fav.carNo} も押さえ。` : "");
-    else concl = `混戦なので2連単で手広く。${out.exacta.slice(0, 4).map((x) => x.combo.join("-")).join("、")}。`;
+    if (!out.hasMarket) concl = `${who(fav)}軸。2連単は ${ex3}。オッズ発表後に的中率を確認。`;
+    else if (level === "混戦") concl = `混戦。過去の検証では混戦レースは回収率が低いので見送り推奨。買うなら2連単 ${ex3}。`;
+    else concl = `${who(fav)}軸。2連単 ${ex3}（3点で的中率${pct(ex3hit)}）。3連単なら ${tri}。` +
+      (overFav && sec && !out.exacta.slice(0, 3).some((x) => x.combo[0] === sec.carNo && x.combo[1] === fav.carNo) ? `本命は人気しすぎなので裏の ${sec.carNo}-${fav.carNo} も押さえ。` : "");
     lines.push({ k: "結論", t: concl });
     return { level, lines };
   }
@@ -108,7 +106,7 @@
   function safeBets(list, budget, mode, minMargin) {
     minMargin = minMargin || 1.0;
     let cands = list.filter((x) => x.odds && x.odds > 1);
-    if (mode === "ev") cands = cands.filter((x) => x.ev >= 1 && x.p >= 0.005).sort((a, b) => b.ev - a.ev);
+    if (mode === "ev") cands = cands.filter((x) => x.edge >= 1.2 && x.p >= 0.005);
     cands = cands.slice(0, 30);
     // 順に1つずつ足し、「どれが当たってもプラス」が崩れる組は飛ばす (貪欲法)
     let sel = [], best = null;

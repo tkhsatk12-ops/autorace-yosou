@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>オート予想</title>
-<meta name="claude:search" content="オートレースの自分用予想アプリ。一番上に本命・対抗の印とおすすめの2連単・3連単、予想コメントを出し、その下に試走タイム・スタート・勝率を並べた選手一覧、推定的中率と期待値つきの買い目表、当たれば必ずプラスになるよう予算を配分する「負けない買い方」が続く。要素の重みはスライダーで調整できる。">
+<meta name="claude:search" content="オートレースの自分用予想アプリ。一番上に本命・対抗の印とおすすめの2連単・3連単、予想コメントを出し、その下に試走タイム・スタート・勝率を並べた選手一覧、推定的中率と妙味つきの買い目表、過去レースでの検証結果、当たれば必ずプラスになるよう予算を配分する「負けない買い方」が続く。要素の重みはスライダーで調整できる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -143,18 +143,20 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
   <div class="scroll" id="races"></div>
 </header>
 <main><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
+<script src="coef.js"></script>
 <script src="model.js"></script>
 <script src="advisor.js"></script>
+<script src="validation.js"></script>
 <script>
 {
 const M = window.YosouModel;
 const A = window.YosouAdvisor;
-const KEY = "autoYosouSettings.v1";
+const KEY = "autoYosouSettings.v2";
 const MARKS = ["◎", "○", "▲", "△"];
 const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff" };
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
-let view = { bet: "rt3", sort: "p", open: null, sb: "rt3", sm: "p" };
+let view = { bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p" };
 const BUDGETS = [500, 1000, 3000, 5000, 10000];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -222,9 +224,9 @@ async function loadRace() {
   render();
 }
 
-// 期待値の高い「妙味」買い目: 的中率がそこそこあるものだけ
-function valuePicks(list, minP, n) {
-  return list.filter((x) => x.ev !== null && x.p >= minP && x.ev >= settings.minEV).sort((a, b) => b.ev - a.ev).slice(0, n);
+// 中穴: モデル順で 5〜20倍 の2連単 (過去の検証で回収率が比較的高かった買い方)
+function valuePicks(list, n) {
+  return list.filter((x) => x.odds >= 5 && x.odds < 20).slice(0, n);
 }
 
 function render() {
@@ -241,12 +243,12 @@ function render() {
   // 結論
   const top = out.ranked.slice(0, 4);
   const ex = out.exacta.slice(0, 3), tri = out.trifecta.slice(0, 5);
-  const val = out.hasMarket ? [...valuePicks(out.exacta, 0.03, 1), ...valuePicks(out.trifecta, 0.015, 2)] : [];
+  const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
   const bt = (x, cls = "") => `<span class="bt ${cls}">${combo(x.combo)}<small>${x.odds ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
   h += `<section class="pick"><div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
-    ${val.length ? `<dt>妙味</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl></section>`;
+    ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl></section>`;
 
   // 予想コメント
   const ad = A.advise(out);
@@ -276,7 +278,7 @@ function render() {
         <div class="dt"><div>良 2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿 2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
         <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
-        ${M.FACTORS.map((fa) => {
+        ${M.activeFactors().map((fa) => {
           const z = Math.max(-2, Math.min(2, r.z[fa.key])), w = Math.abs(z) / 4 * 100;
           return `<div class="fb"><label>${fa.label}</label><span><i style="left:${z >= 0 ? 50 : 50 - w}%;width:${w}%;background:${FCOL[fa.key]}"></i></span><em>${z >= 0 ? "+" : ""}${z.toFixed(1)}</em></div>`;
         }).join("")}</td></tr>`;
@@ -288,24 +290,23 @@ function render() {
   // 買い目
   const list = view.bet === "rtw" ? out.exacta : out.trifecta;
   const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
-  const sortEv = view.sort === "ev" && out.hasMarket;
-  const rows = sortEv ? valuePicks(list, view.bet === "rtw" ? 0.02 : 0.005, nPts).concat([]) : list.slice(0, Math.max(nPts, 1) + 5);
-  const shown = sortEv ? rows : rows;
+  const byP = view.sort === "p";
+  const rows = (byP ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, Math.max(nPts, 1) + 5);
   let cum = 0;
   h += `<section><h3>買い目</h3><div class="bar">
       <div class="seg"><button data-b="rtw" aria-pressed="${view.bet === "rtw"}">2連単</button><button data-b="rt3" aria-pressed="${view.bet === "rt3"}">3連単</button></div>
-      <div class="seg"><button data-s="p" aria-pressed="${!sortEv}">的中率順</button><button data-s="ev" aria-pressed="${sortEv}" ${out.hasMarket ? "" : "disabled"}>期待値順</button></div></div>
-    <table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>期待値</th><th>累計</th></tr></thead><tbody>`;
-  h += shown.map((x, i) => {
+      <div class="seg"><button data-s="m" aria-pressed="${!byP}">推奨順</button><button data-s="p" aria-pressed="${byP}">的中率順</button></div></div>
+    <table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>妙味</th><th>累計</th></tr></thead><tbody>`;
+  h += rows.map((x, i) => {
     cum += x.p;
-    return `<tr class="${!sortEv && i === nPts ? "cut" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds ? fx(x.odds, 1) : "-"}</td>
-      <td class="n ${x.ev !== null && x.ev >= settings.minEV ? "hi" : ""}">${x.ev !== null ? fx(x.ev, 2) : "-"}</td><td class="n">${pct(cum, 0)}%</td></tr>`;
-  }).join("") || `<tr><td colspan="5" class="note">条件に合う買い目がありません</td></tr>`;
-  const buy = shown.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
+    return `<tr class="${i === nPts ? "cut" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds ? fx(x.odds, 1) : "-"}</td>
+      <td class="n ${x.edge !== null && x.edge >= settings.minEdge ? "hi" : ""}">${x.edge !== null ? fx(x.edge, 2) : "-"}</td><td class="n">${pct(cum, 0)}%</td></tr>`;
+  }).join("");
+  const buy = rows.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
-  h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>平均期待値<b>${fx(ret, 2)}</b></span>` : ""}</div>
-    <p class="note">期待値 = 的中率×オッズ（緑は${settings.minEV.toFixed(1)}以上）。${sortEv ? "" : "点線より下は点数外。"}</p></section>`;
+  h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>理論回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
+    <p class="note">推奨順 = このアプリの予想の順（過去の検証で人気順より回収率が高かった並び）。的中率はオッズも使って実際の的中に合わせた値。妙味 = 予想÷大勢の見立て（緑は${settings.minEdge.toFixed(1)}以上で、人気より評価が高い組）。点線より下は点数外。</p></section>`;
 
   // 負けない買い方
   h += safeSection(out);
@@ -318,6 +319,7 @@ function render() {
       <dt>3連単人気</dt><dd class="n">${(od.pop3 || []).slice(0, 5).map((p) => `${esc(p.no1)}-${esc(p.no2)}-${esc(p.no3)} <small>${esc(p.odds)}</small>`).join("　") || "-"}</dd>
       <dt>晴予想</dt><dd class="n">${line(e.sunny)}</dd><dt>雨予想</dt><dd class="n">${line(e.rain)}</dd><dt>AI予想</dt><dd class="n">${line(e.ai)}</dd></dl></details></section>`;
   }
+  h += validationSection();
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
 }
@@ -336,8 +338,18 @@ function safeSection(out) {
     `<tr><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(b.odds, 1)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n">${b.payout.toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>的中率<b>${pct(s.hitP, 0)}%</b></div>
     <div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div></div>
-    <p class="note">オッズの逆数に合わせて100円単位で配分し、どれが当たっても投資額の1.1倍以上戻るようにしています。外れれば投資額は失います（${s.bets.length}点で外れる確率${pct(1 - s.hitP, 0)}%）。${view.sm === "ev" ? "回収重視は期待値1以上の組だけで作るので、的中率は下がります。" : ""}オッズは締切まで動くので、買う直前に確認してください。</p></section>`;
+    <p class="note">オッズの逆数に合わせて100円単位で配分し、どれが当たっても投資額の1.1倍以上戻るようにしています。外れれば投資額は失います（${s.bets.length}点で外れる確率${pct(1 - s.hitP, 0)}%）。${view.sm === "ev" ? "回収重視は妙味1.2以上（人気より評価が高い組）だけで作るので、的中率は下がります。" : ""}オッズは締切まで動くので、買う直前に確認してください。</p></section>`;
   return h;
+}
+
+function validationSection() {
+  const V = window.YOSOU_VALID;
+  if (!V) return "";
+  return `<section><details><summary>このアプリの検証結果</summary>
+    <p class="note" style="margin-top:8px">${esc(V.period)}の${esc(V.races)}レースで、当時のデータだけを使って予想し、実際の結果と答え合わせしました。</p>
+    <table class="bets" style="margin-top:8px"><thead><tr><th></th><th>このアプリ</th><th>人気どおり</th></tr></thead><tbody>
+    ${V.rows.map((r) => `<tr><td style="white-space:normal">${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td></tr>`).join("")}</tbody></table>
+    <p class="note">${V.notes.map(esc).join("<br>")}</p></details></section>`;
 }
 
 function aptBadge(r, wet) {
@@ -352,16 +364,16 @@ function slider(id, label, val, min, max, step) {
 }
 function drawSettings() {
   $("settings").innerHTML = `<section><details><summary>予想の調整</summary>
-    <p class="grp">要素の重み</p>
-    ${M.FACTORS.map((f) => slider("w_" + f.key, f.label, settings.w[f.key], 0, 50, 1)).join("")}
-    <p class="grp">オッズ反映（0=自分の予想だけ／100=人気どおり）</p>
-    ${slider("marketMix", "オッズ", settings.marketMix, 0, 100, 5)}
-    <p class="grp">力差の反映（大きいほど上位に確率が集中）</p>
-    ${slider("sharpness", "力差", settings.sharpness, 20, 120, 5)}
+    <p class="grp">要素の効き（%）。100 = 過去${esc(M.COEF.races)}レースで学習した値</p>
+    ${M.activeFactors().map((f) => slider("w_" + f.key, f.label, settings.w[f.key], 0, 200, 10)).join("")}
+    <p class="grp">オッズ（人気）の効き（%）。0で自分の予想だけ</p>
+    ${slider("marketMix", "オッズ", settings.marketMix, 0, 200, 10)}
+    <p class="grp">力差の反映（%）。大きいほど上位に確率が集中</p>
+    ${slider("sharpness", "力差", settings.sharpness, 50, 200, 10)}
     <p class="grp">買い目</p>
     ${slider("points2", "2連単点数", settings.points2, 1, 20, 1)}
     ${slider("points3", "3連単点数", settings.points3, 1, 40, 1)}
-    ${slider("minEV", "期待値基準", settings.minEV, 0.5, 2, 0.1)}
+    ${slider("minEdge", "妙味の目安", settings.minEdge, 1, 2, 0.1)}
     <button class="reset" id="reset">初期値に戻す</button></details></section>`;
 }
 
