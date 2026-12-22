@@ -208,6 +208,7 @@ def fetch_venue(cl, t, out):
                 for p in race["program"]["players"]:
                     if tt.get(p["carNo"]):
                         p["trialRunTime"] = tt[p["carNo"]]
+        race["grade"] = t.get("gradeName")
         if no in results:
             race["result"] = results[no]
         if no == t.get("nowRaceNo"):

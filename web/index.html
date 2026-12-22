@@ -371,7 +371,7 @@ function render() {
 
   const ad = A.advise(out);
   h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>
-    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
+    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
   const top = out.ranked.slice(0, 4);
