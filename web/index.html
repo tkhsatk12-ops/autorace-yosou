@@ -337,6 +337,17 @@ async function loadRace() {
   render();
 }
 
+// 均等買いだとトリガミになる組があるとき (例: 3連単5点を100円ずつで、3.5倍が当たると350円しか戻らない)
+function torigami(ex, tri, out) {
+  if (!out.hasMarket || race.result) return "";
+  const t = [];
+  const lo2 = ex.filter((x) => x.odds && x.odds < ex.length), lo3 = tri.filter((x) => x.odds && x.odds < tri.length);
+  if (lo2.length) t.push(`2連単 ${lo2.map((x) => x.combo.join("-") + "（" + fx(x.odds, 1) + "倍）").join("、")}`);
+  if (lo3.length) t.push(`3連単 ${lo3.map((x) => x.combo.join("-") + "（" + fx(x.odds, 1) + "倍）").join("、")}`);
+  if (!t.length) return "";
+  return `<p class="verdict"><b>トリガミ注意</b>　${t.join(" / ")} は、同じ金額ずつ買うと当たっても損。金額は「負けない」タブの配分で。</p>`;
+}
+
 // 結論カードの一言: 見送り / 注意 / 穴 のうち一番大事なもの
 function verdict(ad) {
   if (!ad) return "";
@@ -381,7 +392,7 @@ function render() {
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
     ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}
-    ${ana.length ? `<dt>大穴</dt><dd>${ana.map((x) => bt(x, "ana")).join("")}</dd>` : ""}</dl>${verdict(ad)}</section>`;
+    ${ana.length ? `<dt>大穴</dt><dd>${ana.map((x) => bt(x, "ana")).join("")}</dd>` : ""}</dl>${torigami(ex, tri, out)}${verdict(ad)}</section>`;
   const TABS = [["yosou", "予想"], ["list", "選手"], ["bets", "買い目"], ["safe", "負けない"]];
   h += `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}</button>`).join("")}</nav>`;
   const head = h; h = "";
