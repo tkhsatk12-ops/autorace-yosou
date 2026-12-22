@@ -2,6 +2,7 @@ name: データ取得（常駐）
 
 # GitHub の定期実行 (schedule) は混雑時に何時間も動かないことがあるため、
 # 1回の実行の中で3分おきに取得をくり返し、時間切れ前に自分をもう一度起動する。
+# 開催時間外 (日本時間1〜8時) も終わらずに待機し、朝8時に自分で再開する（朝の schedule が動かず止まったことがあるため）。
 # schedule は「止まっていたら起こす」ための保険。
 on:
   schedule:
@@ -45,10 +46,12 @@ jobs:
               && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" live) \
               && gh workflow run update.yml --ref main -R "$GITHUB_REPOSITORY" || echo "公開に失敗 (次の回でやり直し)"
           }
-          while in_hours; do
+          while true; do
             T0=$(date +%s)
-            python3 fetch.py --out data || echo "取得に失敗 (次の回でやり直し)"
-            publish
+            if in_hours; then
+              python3 fetch.py --out data || echo "取得に失敗 (次の回でやり直し)"
+              publish
+            fi
             # 5時間30分たったら、自分をもう一度起動して終わる (1回の実行は最大6時間のため)
             if [ $(( $(date +%s) - START )) -gt 19800 ]; then
               gh workflow run live.yml --ref main -R "$GITHUB_REPOSITORY"
@@ -57,4 +60,3 @@ jobs:
             SLEEP=$(( 180 - ($(date +%s) - T0) ))
             if [ $SLEEP -gt 0 ]; then sleep $SLEEP; fi
           done
-          echo "開催時間外なので終了 (日本時間8時に再開)"
