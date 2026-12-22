@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--to", dest="d1", required=True)
     a = ap.parse_args()
     d0, d1 = dt.date.fromisoformat(a.d0), dt.date.fromisoformat(a.d1)
+    fetch.WAIT = float(os.environ.get("FETCH_WAIT", fetch.WAIT))  # 深夜はサイトが空いているので短くする
     cl = fetch.Client()
     days = []  # (date, placeCode, placeKey, placeName)
     for m in months(d0, d1):

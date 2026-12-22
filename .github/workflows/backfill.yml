@@ -66,11 +66,27 @@ jobs:
           }
           M=$(date -d "${TO:0:7}-01" +%F)
           while [ "$M" \> "$(date -d "${FROM:0:7}-01 -1 day" +%F)" ]; do
+            # 日本時間 1:00〜7:59 はレースも無くサイトが空いているので、間隔を短くして2か月ずつ同時に取る
+            H=$(TZ=Asia/Tokyo date +%-H)
+            if [ "$H" -ge 1 ] && [ "$H" -lt 8 ]; then NIGHT=1; W=0.3; else NIGHT=0; W=0.8; fi
             S="$M"; [ "$S" \< "$FROM" ] && S="$FROM"
             E=$(date -d "$M +1 month -1 day" +%F); [ "$E" \> "$TO" ] && E="$TO"
-            echo "=== $S 〜 $E ==="
-            python3 backfill.py --out hist/data --from "$S" --to "$E" 2>&1 | grep -v "^\[" | tail -5 || true
-            save "$S〜$E"
+            M2=$(date -d "$M -1 month" +%F)
+            if [ $NIGHT = 1 ] && [ "$M2" \> "$(date -d "${FROM:0:7}-01 -1 day" +%F)" ]; then
+              S2="$M2"; [ "$S2" \< "$FROM" ] && S2="$FROM"
+              E2=$(date -d "$M2 +1 month -1 day" +%F)
+              echo "=== $S 〜 $E と $S2 〜 $E2 (深夜モード) ==="
+              FETCH_WAIT=$W python3 backfill.py --out hist/data --from "$S" --to "$E" > /tmp/a.log 2>&1 &
+              FETCH_WAIT=$W python3 backfill.py --out hist/data --from "$S2" --to "$E2" > /tmp/b.log 2>&1 &
+              wait
+              grep -hv "^\[" /tmp/a.log /tmp/b.log | tail -5 || true
+              save "$S2〜$E"
+              M="$M2"
+            else
+              echo "=== $S 〜 $E ==="
+              FETCH_WAIT=$W python3 backfill.py --out hist/data --from "$S" --to "$E" 2>&1 | grep -v "^\[" | tail -5 || true
+              save "$S〜$E"
+            fi
             if [ $(( $(date +%s) - START )) -gt 18000 ]; then
               gh workflow run backfill.yml --ref main -R "$GITHUB_REPOSITORY" -f from="$FROM" -f to="$TO" -f branch="$BR"
               echo "時間切れ前に続きを起動しました"; exit 0
