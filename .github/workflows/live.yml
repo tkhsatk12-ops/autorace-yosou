@@ -1,0 +1,60 @@
+name: データ取得（常駐）
+
+# GitHub の定期実行 (schedule) は混雑時に何時間も動かないことがあるため、
+# 1回の実行の中で3分おきに取得をくり返し、時間切れ前に自分をもう一度起動する。
+# schedule は「止まっていたら起こす」ための保険。
+on:
+  schedule:
+    - cron: "3 23 * * *"     # 日本時間 8:03 (朝の起動)
+    - cron: "33 0-15 * * *"  # 日本時間 9:33〜24:33 に毎時 (止まっていたら起こす)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 前回までのデータを取り出す (live ブランチ)
+        run: |
+          if git fetch -q origin live 2>/dev/null; then
+            git archive FETCH_HEAD data | tar x
+          fi
+          mkdir -p data
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: 3分おきに取得してページを更新
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          START=$(date +%s)
+          in_hours() { H=$(TZ=Asia/Tokyo date +%-H); [ "$H" -ge 8 ] || [ "$H" -lt 1 ]; }
+          publish() {
+            rm -rf /tmp/pub && mkdir -p /tmp/pub && cp -r data /tmp/pub/data
+            (cd /tmp/pub && git init -q -b live && git add -A && git commit -qm "データ $(TZ=Asia/Tokyo date '+%F %T')" \
+              && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" live) \
+              && gh workflow run update.yml --ref main -R "$GITHUB_REPOSITORY" || echo "公開に失敗 (次の回でやり直し)"
+          }
+          while in_hours; do
+            T0=$(date +%s)
+            python3 fetch.py --out data || echo "取得に失敗 (次の回でやり直し)"
+            publish
+            # 5時間30分たったら、自分をもう一度起動して終わる (1回の実行は最大6時間のため)
+            if [ $(( $(date +%s) - START )) -gt 19800 ]; then
+              gh workflow run live.yml --ref main -R "$GITHUB_REPOSITORY"
+              echo "続きを起動しました"; exit 0
+            fi
+            SLEEP=$(( 180 - ($(date +%s) - T0) ))
+            if [ $SLEEP -gt 0 ]; then sleep $SLEEP; fi
+          done
+          echo "開催時間外なので終了 (日本時間8時に再開)"

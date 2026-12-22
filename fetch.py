@@ -23,6 +23,7 @@ BASE = "https://autorace.jp"
 UA = "Mozilla/5.0 (personal autorace yosou app)"
 WAIT = 0.8          # リクエスト間隔(秒) サイトに負荷をかけないため
 ODDS_AHEAD = 3      # 次のレースから何レース先までオッズを毎回取るか
+FAR_ODDS_MIN = 15   # それより先のレースのオッズは何分おきに取り直すか
 MAX_RACES = 12
 KEEP_DAYS = 3       # これより古い日付のデータは消す
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -109,6 +110,26 @@ def slim_odds(b):
     }
 
 
+def slim_result(r):
+    ri = r.get("refundInfo") or {}
+
+    def lst(k):
+        return (ri.get(k) or {}).get("list") or []
+    return {
+        "rtw": [[x["1thCarNo"], x["2thCarNo"], x["refund"], x.get("pop")] for x in lst("rtw")],
+        "rt3": [[x["1thCarNo"], x["2thCarNo"], x["3thCarNo"], x["refund"], x.get("pop")] for x in lst("rt3")],
+        "tns": [[x["carNo"], x["refund"], x.get("pop")] for x in lst("tns")],
+        "absent": ri.get("absent") or [],
+    }
+
+
+def minutes_since(iso):
+    try:
+        return (dt.datetime.now(JST) - dt.datetime.fromisoformat(iso)).total_seconds() / 60
+    except (TypeError, ValueError):
+        return 1e9
+
+
 def hold_date(t):
     """開催初日 + (開催日目 - 1) = その開催の今日の日付 (ミッドナイトの日付またぎにも強い)"""
     start = dt.date.fromisoformat(t["periodStartDate"])
@@ -137,14 +158,25 @@ def fetch_venue(cl, t, out):
     vdir = os.path.join(out, date, key)
     result_no = t.get("resultRaceNo") or 0
     races = []
+    # 終わったレースの払戻 (結果がまだ無いレースがあるときだけ、1場1回)
+    results = {}
+    if result_no and any(not (load_json(os.path.join(vdir, f"{n}.json")) or {}).get("result") for n in range(1, result_no + 1)):
+        res = cl.post("/race_info/RaceRefund", {"placeCode": t["placeCode"], "raceDate": date})
+        for r in (res.get("body") or []) if res.get("result") == "Success" else []:
+            sr = slim_result(r)
+            if sr["rt3"] or sr["rtw"]:
+                results[r["raceNo"]] = sr
     for no in range(1, MAX_RACES + 1):
         path = os.path.join(vdir, f"{no}.json")
         old = load_json(path)
         upcoming = no > result_no
-        want_odds = upcoming and no <= result_no + ODDS_AHEAD
+        near = upcoming and no <= result_no + ODDS_AHEAD
+        # 近いレースは毎回、先のレースは FAR_ODDS_MIN 分おき、終わったレースは確定オッズを1回だけ
+        want_odds = near or (upcoming and minutes_since((old or {}).get("oddsAt")) >= FAR_ODDS_MIN) \
+            or (not upcoming and old is not None and not (old.get("odds") or {}).get("final") and not old.get("finalTried"))
         trial_done = bool(old and any(p.get("trialRunTime") for p in old["program"]["players"]))
         # 出走表: 未取得 / 試走前の近いレース は取り直す
-        need_prog = old is None or (want_odds and not trial_done) or (upcoming and no == result_no + 1)
+        need_prog = old is None or (near and not trial_done) or (upcoming and no == result_no + 1)
         race = old
         if need_prog:
             params = {"placeCode": t["placeCode"], "raceDate": date, "raceNo": no}
@@ -163,6 +195,9 @@ def fetch_venue(cl, t, out):
             break
         if want_odds:
             res = cl.post("/race_info/Odds", {"placeCode": t["placeCode"], "raceDate": date, "raceNo": no})
+            race["oddsAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
+            if not upcoming:
+                race["finalTried"] = True
             if res.get("result") == "Success" and res.get("body"):
                 race["odds"] = slim_odds(res["body"])
                 # オッズ側の試走タイムが新しいことがあるので反映
@@ -170,10 +205,13 @@ def fetch_venue(cl, t, out):
                 for p in race["program"]["players"]:
                     if tt.get(p["carNo"]):
                         p["trialRunTime"] = tt[p["carNo"]]
+        if no in results:
+            race["result"] = results[no]
         if no == t.get("nowRaceNo"):
             race["raceName"] = t.get("raceName")
             race["distance"] = t.get("distance")
-        race["situationCode"] = race.get("situationCode") if not upcoming else t.get("situationCode")
+        if upcoming or race.get("situationCode") is None:
+            race["situationCode"] = t.get("situationCode")
         race["fetchedAt"] = dt.datetime.now(JST).isoformat(timespec="seconds") if (need_prog or want_odds) else race.get("fetchedAt")
         write_json(path, race)
         races.append({
@@ -181,6 +219,7 @@ def fetch_venue(cl, t, out):
             "hasOdds": bool(race.get("odds")),
             "trial": any(p.get("trialRunTime") for p in race["program"]["players"]),
             "done": not upcoming,
+            "result": bool(race.get("result")),
         })
     return date, {
         "placeKey": key, "placeCode": t["placeCode"], "placeName": t["placeName"],

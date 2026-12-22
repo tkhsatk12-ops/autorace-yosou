@@ -134,6 +134,24 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 b{display:block;font:700 19px "Inter Tight";color:var(--ink)}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
+/* 結果・答え合わせ */
+.res{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:#2a2d32;border-radius:12px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#ccc}
+.res b{color:#fff;font-size:14px}
+.res .combo .car{width:28px;height:28px;font-size:16px}
+.bt.hit{box-shadow:inset 0 0 0 2px #3ddc84;background:#173d28}
+.bt.hit::after{content:"的中";font-size:11px;font-weight:700;color:#3ddc84}
+.bets tr.hit td{background:light-dark(#dff6e7,#173d28)}
+.ok{color:var(--good);font-weight:700}.ng{color:var(--mute)}
+.rv{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.rv th{font-size:11px;color:var(--mute);font-weight:500;padding:0 3px 6px;text-align:center}
+.rv td{padding:7px 3px;border-top:1px solid var(--line);text-align:center;white-space:nowrap}
+.rv td:first-child,.rv th:first-child{text-align:left}
+.rv tr[data-r]{cursor:pointer}
+.rv .car{width:20px;height:20px;font-size:12px}
+.rv tfoot td{font-weight:700;border-top:2px solid var(--line)}
+.rvsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.rvsum div{background:var(--soft);border-radius:10px;padding:7px 8px;font-size:11.5px;color:var(--mute)}
+.rvsum b{display:block;font:700 16px "Inter Tight";color:var(--ink)}
 </style>
 </head>
 <body>
@@ -142,7 +160,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
   <div class="scroll" id="venues"></div>
   <div class="scroll" id="races"></div>
 </header>
-<main><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
+<main><div id="review"></div><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
 <script src="coef.js"></script>
 <script src="model.js"></script>
 <script src="advisor.js"></script>
@@ -156,7 +174,14 @@ const MARKS = ["◎", "○", "▲", "△"];
 const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff" };
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
-let view = { bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p" };
+let view = { bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p", rvOpen: false };
+const rcache = {};  // 結果が出たレースのデータ (もう変わらないので保存)
+const ck = (c) => c.join("-");
+const hitOf = (res) => ({
+  ex: res && res.rtw && res.rtw[0] ? res.rtw[0][0] + "-" + res.rtw[0][1] : null,
+  tri: res && res.rt3 && res.rt3[0] ? res.rt3[0].slice(0, 3).join("-") : null,
+});
+const isHit = (x, h) => ck(x.combo) === (x.combo.length === 2 ? h.ex : h.tri);
 const BUDGETS = [500, 1000, 3000, 5000, 10000];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -197,6 +222,43 @@ async function loadIndex() {
   if (!cur.r || !v.races.find((r) => r.raceNo === cur.r)) cur.r = nextRace(v);
   drawRaces();
   await loadRace();
+  drawReview();
+}
+
+// 今日の答え合わせ: 結果が出たレースを、結論カードの買い目 (2連単3点・3連単5点) と負けない買い方で採点
+async function drawReview() {
+  const v = index && index.venues.find((x) => x.placeKey === cur.v);
+  const done = v ? v.races.filter((r) => r.result) : [];
+  if (!done.length) { $("review").innerHTML = ""; return; }
+  const rs = [];
+  for (const r of done) {
+    const path = `${base}${v.date}/${v.placeKey}/${r.raceNo}.json`;
+    try { if (!rcache[path] || !rcache[path].result) rcache[path] = await getJSON(path); } catch (e) { continue; }
+    if (rcache[path].result) rs.push(rcache[path]);
+  }
+  const bud = settings.budget || 1000;
+  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0 };
+  const rows = rs.map((race) => {
+    const out = M.predict(race, settings), h = hitOf(race.result);
+    const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
+    const e2 = out.exacta.slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
+    const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
+    const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
+    T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
+    if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
+    const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
+    return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R</td><td>${combo(race.result.rt3[0] ? race.result.rt3[0].slice(0, 3) : race.result.rtw[0].slice(0, 2))}</td>
+      <td>${car(out.ranked[0].carNo)}</td><td>${mark(e2)}</td><td>${mark(e3)}</td>
+      <td class="n">${s ? (sh ? `<span class="ok">+${(sp - s.total).toLocaleString()}</span>` : `<span class="ng">−${s.total.toLocaleString()}</span>`) : "-"}</td></tr>`;
+  });
+  const roi = (r, c) => (c ? Math.round((r / c) * 100) + "%" : "-");
+  const net = T.rs - T.cs;
+  $("review").innerHTML = `<section><details ${view.rvOpen ? "open" : ""} id="rvd"><summary>今日の答え合わせ <small style="font-weight:400;color:var(--mute)">${esc(trim(v.placeName))} ${T.n}R・2連単 ${T.h2}的中 回収${roi(T.r2, T.c2)}</small></summary>
+    <table class="rv"><thead><tr><th>R</th><th>結果</th><th>本命</th><th>2連単<br>3点</th><th>3連単<br>5点</th><th>負けない<br>${view.sb === "rtw" ? "2連単" : "3連単"}${bud.toLocaleString()}円</th></tr></thead>
+    <tbody>${rows.join("")}</tbody></table>
+    <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
+    <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
+    <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
 function nextRace(v) {
@@ -244,8 +306,13 @@ function render() {
   const top = out.ranked.slice(0, 4);
   const ex = out.exacta.slice(0, 3), tri = out.trifecta.slice(0, 5);
   const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
-  const bt = (x, cls = "") => `<span class="bt ${cls}">${combo(x.combo)}<small>${x.odds ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
-  h += `<section class="pick"><div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
+  const H = hitOf(race.result);
+  const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
+  const R = race.result;
+  const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
+    ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
+    ${R.rt3[0] ? `<span>3連単 <b>${R.rt3[0][3].toLocaleString()}円</b>${R.rt3[0][4] ? "（" + R.rt3[0][4] + "人気）" : ""}</span>` : ""}</div>` : "";
+  h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
     ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl></section>`;
@@ -299,7 +366,7 @@ function render() {
     <table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>妙味</th><th>累計</th></tr></thead><tbody>`;
   h += rows.map((x, i) => {
     cum += x.p;
-    return `<tr class="${i === nPts ? "cut" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds ? fx(x.odds, 1) : "-"}</td>
+    return `<tr class="${i === nPts ? "cut" : ""} ${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds ? fx(x.odds, 1) : "-"}</td>
       <td class="n ${x.edge !== null && x.edge >= settings.minEdge ? "hi" : ""}">${x.edge !== null ? fx(x.edge, 2) : "-"}</td><td class="n">${pct(cum, 0)}%</td></tr>`;
   }).join("");
   const buy = rows.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
@@ -326,7 +393,7 @@ function render() {
 
 function safeSection(out) {
   let h = `<section><h3>負けない買い方<small>当たればどれでもプラス</small></h3>`;
-  if (!out.hasMarket) return h + `<p class="note">オッズ発表後に計算します。</p></section>`;
+  if (!out.hasMarket) return h + `<p class="note">このレースのオッズがまだ取れていません。発売が始まると数分以内に計算されます。</p></section>`;
   const bud = settings.budget || 1000;
   h += `<div class="bud">${BUDGETS.map((b) => `<button data-bud="${b}" aria-pressed="${b === bud}">${b.toLocaleString()}円</button>`).join("")}
     <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${bud}" aria-label="予算（円）"></div>
@@ -334,10 +401,12 @@ function safeSection(out) {
     <div class="seg"><button data-sm="p" aria-pressed="${view.sm === "p"}">的中率重視</button><button data-sm="ev" aria-pressed="${view.sm === "ev"}">回収重視</button></div></div>`;
   const s = A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, view.sm, 1.1);
   if (!s) return h + `<p class="note">この予算・条件では、どれが当たってもプラスになる組み合わせが作れません。予算を増やすか、見送りがおすすめです。</p></section>`;
+  const H = hitOf(race.result), sh = race.result ? s.bets.find((b) => isHit(b, H)) : null;
   h += `<table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
-    `<tr><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(b.odds, 1)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n">${b.payout.toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    `<tr class="${sh === b ? "hit" : ""}"><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(b.odds, 1)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n">${b.payout.toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>的中率<b>${pct(s.hitP, 0)}%</b></div>
-    <div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div></div>
+    ${race.result ? `<div>結果<b class="${sh ? "plus" : "minus"}">${sh ? "+" + (sh.payout - s.total).toLocaleString() : "−" + s.total.toLocaleString()}円</b></div>`
+      : `<div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div>`}</div>
     <p class="note">オッズの逆数に合わせて100円単位で配分し、どれが当たっても投資額の1.1倍以上戻るようにしています。外れれば投資額は失います（${s.bets.length}点で外れる確率${pct(1 - s.hitP, 0)}%）。${view.sm === "ev" ? "回収重視は妙味1.2以上（人気より評価が高い組）だけで作るので、的中率は下がります。" : ""}オッズは締切まで動くので、買う直前に確認してください。</p></section>`;
   return h;
 }
@@ -378,6 +447,8 @@ function drawSettings() {
 }
 
 document.addEventListener("click", (e) => {
+  const rvr = e.target.closest(".rv tr[data-r]");
+  if (rvr) { cur.r = Number(rvr.dataset.r); drawRaces(); loadRace(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   const row = e.target.closest("tr.r");
   if (row) { const c = Number(row.dataset.c); view.open = view.open === c ? null : c; render(); return; }
   const b = e.target.closest("button");
@@ -386,15 +457,16 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.r) { cur.r = Number(b.dataset.r); drawRaces(); loadRace(); }
   else if (b.dataset.b) { view.bet = b.dataset.b; render(); }
   else if (b.dataset.s) { view.sort = b.dataset.s; render(); }
-  else if (b.dataset.sb) { view.sb = b.dataset.sb; render(); }
+  else if (b.dataset.sb) { view.sb = b.dataset.sb; render(); drawReview(); }
   else if (b.dataset.sm) { view.sm = b.dataset.sm; render(); }
-  else if (b.dataset.bud) { settings.budget = Number(b.dataset.bud); save(); render(); }
+  else if (b.dataset.bud) { settings.budget = Number(b.dataset.bud); save(); render(); drawReview(); }
   else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); }
 });
+document.addEventListener("toggle", (e) => { if (e.target.id === "rvd") view.rvOpen = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (e.target.id !== "budget") return;
   const v = Math.max(100, Math.round(Number(e.target.value) / 100) * 100 || 1000);
-  settings.budget = v; save(); render();
+  settings.budget = v; save(); render(); drawReview();
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
@@ -403,7 +475,7 @@ document.addEventListener("input", (e) => {
   if (t.id.startsWith("w_")) settings.w[t.id.slice(2)] = v; else settings[t.id] = v;
   t.nextElementSibling.textContent = v;
   save();
-  clearTimeout(window._rt); window._rt = setTimeout(() => { if (race) render(); }, 120);
+  clearTimeout(window._rt); window._rt = setTimeout(() => { if (race) render(); drawReview(); }, 120);
 });
 
 drawSettings();

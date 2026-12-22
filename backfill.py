@@ -21,16 +21,7 @@ def months(d0, d1):
         m = (m.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
 
 
-def slim_result(r):
-    ri = r.get("refundInfo") or {}
-    def lst(k):
-        return (ri.get(k) or {}).get("list") or []
-    return {
-        "rtw": [[x["1thCarNo"], x["2thCarNo"], x["refund"], x.get("pop")] for x in lst("rtw")],
-        "rt3": [[x["1thCarNo"], x["2thCarNo"], x["3thCarNo"], x["refund"], x.get("pop")] for x in lst("rt3")],
-        "tns": [[x["carNo"], x["refund"], x.get("pop")] for x in lst("tns")],
-        "absent": ri.get("absent") or [],
-    }
+slim_result = fetch.slim_result
 
 
 def main():

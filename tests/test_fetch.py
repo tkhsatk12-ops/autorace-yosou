@@ -12,7 +12,8 @@ calls = []
 class Mock(fetch.Client):
     def get(self, path): return HOLD
     def post(self, path, params, retry=2):
-        calls.append((path, params["raceNo"]))
+        calls.append((path, params.get("raceNo")))
+        if path.endswith("RaceRefund"): return {"result": "Success", "body": []}
         if params["raceNo"] > 10: return {"result": "Failure", "errors": [{"code": "x"}], "body": []}
         return P if path.endswith("Program") else O
 fetch.Client = Mock
