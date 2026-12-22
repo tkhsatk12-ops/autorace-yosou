@@ -29,5 +29,23 @@ assert [r["raceNo"] for r in v["races"]] == list(range(1, 11))
 assert all(r["hasOdds"] for r in v["races"] if r["raceNo"] in (8, 9, 10))
 r8 = json.load(open(os.path.join(out, "2026-12-21/iizuka/8.json"), encoding="utf-8"))
 assert r8["situationCode"] == 1 and r8["odds"]["rt3"] and r8["raceName"] == "予選"
+# 締切後・結果前 (まだ upcoming 扱い) に確定オッズが来たら、その前のオッズを oddsPre に残す
+import copy
+O_pre = copy.deepcopy(O); O_pre["body"]["statusCode"] = 0
+O_fin = copy.deepcopy(O); O_fin["body"]["statusCode"] = 1
+cur = {"o": O_pre}
+class Mock2(Mock):
+    def post(self, path, params, retry=2):
+        r = Mock.post(self, path, params, retry)
+        return cur["o"] if path.endswith("Odds") and params["raceNo"] <= 10 else r
+fetch.Client = Mock2
+out2 = tempfile.mkdtemp(); sys.argv = ["fetch.py", "--out", out2]
+fetch.main()
+cur["o"] = O_fin; fetch.main()
+r8 = json.load(open(os.path.join(out2, "2026-12-21/iizuka/8.json"), encoding="utf-8"))
+assert r8["odds"]["final"] and r8.get("oddsPre") and not r8["oddsPre"]["final"], r8.get("oddsPre", {}).keys()
+fetch.main()
+r8b = json.load(open(os.path.join(out2, "2026-12-21/iizuka/8.json"), encoding="utf-8"))
+assert r8b["oddsPre"] == r8["oddsPre"]
 print("1回目リクエスト", n1, "/ 2回目", n2)
 print("OK")

@@ -191,18 +191,24 @@ def fetch_venue(cl, t, out):
                     "program": slim_program(res["body"]),
                     "odds": old.get("odds") if old else None,
                 }
+                for f in ("oddsPre", "oddsAt", "finalTried", "result"):  # 出走表の取り直しで消さない
+                    if old and f in old:
+                        race[f] = old[f]
         if race is None:
             break
         if want_odds:
             res = cl.post("/race_info/Odds", {"placeCode": t["placeCode"], "raceDate": date, "raceNo": no})
+            prev_at = (old or {}).get("oddsAt")
             race["oddsAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
             if not upcoming:
                 race["finalTried"] = True
-                # 締切前に最後に取ったオッズを残す (買う時点のオッズでの検証用)
-                if race.get("odds") and not race["odds"].get("final") and not race.get("oddsPre"):
-                    race["oddsPre"] = dict(race["odds"], fetchedAt=race.get("oddsAt"))
             if res.get("result") == "Success" and res.get("body"):
-                race["odds"] = slim_odds(res["body"])
+                new = slim_odds(res["body"])
+                # 確定オッズに置き換わる直前に、締切前に最後に取ったオッズを残す (買う時点のオッズでの検証用)。
+                # 締切〜結果発表の間は「まだ終わっていないレース」扱いで確定オッズが来るので、状態によらずここで残す
+                if new.get("final") and race.get("odds") and not race["odds"].get("final") and not race.get("oddsPre"):
+                    race["oddsPre"] = dict(race["odds"], fetchedAt=prev_at)
+                race["odds"] = new
                 # オッズ側の試走タイムが新しいことがあるので反映
                 tt = {p["carNo"]: p.get("trialTime") for p in res["body"].get("playerList") or []}
                 for p in race["program"]["players"]:
