@@ -154,4 +154,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { prep, fit, llWin, fitLam, CANDS };
+module.exports = { prep, fit, llWin, fitLam, forward, CANDS };

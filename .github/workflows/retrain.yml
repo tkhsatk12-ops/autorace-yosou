@@ -1,0 +1,82 @@
+name: 予想モデルの学習し直し
+
+on:
+  schedule:
+    # 2日おき 日本時間 3:17 (前日の深夜レースが終わった後)
+    - cron: "17 18 */2 * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "light=重みだけ / full=要素の選び直しから / auto=月初はfull、それ以外はlight"
+        type: choice
+        options: [auto, light, full]
+        default: auto
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 過去データを取り出す (hist ブランチ)
+        run: |
+          git fetch origin hist
+          git worktree add hist origin/hist
+
+      - name: 新しく終わったレースを追加
+        run: |
+          FROM=$(TZ=Asia/Tokyo date -d '7 days ago' +%F)
+          TO=$(TZ=Asia/Tokyo date -d 'yesterday' +%F)
+          python3 backfill.py --out hist/data --from "$FROM" --to "$TO"
+
+      - name: モードを決める
+        id: m
+        run: |
+          MODE="${{ github.event.inputs.mode }}"
+          if [ -z "$MODE" ] || [ "$MODE" = "auto" ]; then
+            if [ "$(TZ=Asia/Tokyo date +%-d)" -le 2 ]; then MODE=full; else MODE=light; fi
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "モード: $MODE"
+
+      - name: 学習し直し (安全装置つき)
+        run: node tests/retrain.js hist/data --mode ${{ steps.m.outputs.mode }} --write | tee retrain.log
+
+      - name: 結果を保存
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          (cd hist && git add -A && (git commit -qm "過去データ追加 $(TZ=Asia/Tokyo date +%F)" && git push origin HEAD:hist) || echo "過去データの追加なし")
+          git add web/coef.js web/validation.js
+          if git diff --cached --quiet; then
+            echo "モデルの変更なし"
+            echo "CHANGED=0" >> "$GITHUB_ENV"
+          else
+            git commit -qm "予想モデルを学習し直し (${{ steps.m.outputs.mode }}, $(TZ=Asia/Tokyo date +%F))"
+            git push origin HEAD:main
+            echo "CHANGED=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: アプリのページを更新
+        if: env.CHANGED == '1'
+        run: gh workflow run update.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: まとめ
+        if: always()
+        run: |
+          { echo '### 学習し直しの結果'; echo '```'; cat retrain.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
