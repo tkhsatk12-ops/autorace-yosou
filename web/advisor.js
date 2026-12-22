@@ -135,7 +135,20 @@
     return best;
   }
 
-  const api = { advise, safeBets, allocate };
+  // 買うか見送るか (11/20〜の学習に使っていない667レースで検証。2連単3点の回収率: 狙い目 83%/93%、見送り 70%/79%)
+  function judge(out) {
+    if (!out.hasMarket) return { k: "wait", label: "判定待ち", short: "", why: "オッズが固まると判定します。" };
+    const fav = out.ranked[0];
+    const mfav = out.riders.slice().sort((x, y) => y.marketP - x.marketP)[0];
+    const name = (r) => `${r.carNo}${r.name.split(" ")[0]}`;
+    if (fav.marketP - fav.modelP >= 0.1)
+      return { k: "skip", label: "見送り推奨", short: "見送", why: `本命${name(fav)}が人気しすぎ（人気${Math.round(fav.marketP * 100)}%・予想${Math.round(fav.modelP * 100)}%）。妙味が薄く、過去の回収率は低め。` };
+    if (fav.carNo === mfav.carNo)
+      return { k: "buy", label: "狙い目", short: "狙い", why: `アプリと人気の本命が${name(fav)}で一致し、人気しすぎでもない。過去このタイプが一番回収率が高かったレース。` };
+    return { k: "either", label: "どちらでも", short: "△", why: `アプリの本命${name(fav)}と人気の本命${name(mfav)}が違う。成績はばらつくので、買うなら少額で。` };
+  }
+
+  const api = { advise, safeBets, allocate, judge };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);

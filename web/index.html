@@ -31,7 +31,11 @@ header{background:var(--track);color:#f2f0ea;position:sticky;top:0;z-index:5;box
 #venues button[aria-pressed=true]{background:#f2f0ea;color:#141518}
 #venues button[aria-pressed=true] small{color:#666}
 #races{padding-top:2px;padding-bottom:10px}
-#races button{width:44px;height:36px;border-radius:9px;background:#2a2d32;color:#d8d8d8;font:600 14px "Inter Tight"}
+#races button{width:48px;height:44px;border-radius:9px;background:#2a2d32;color:#d8d8d8;font:600 14px "Inter Tight";display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+#races button i{font:700 10px "Noto Sans JP";font-style:normal;margin-top:2px;padding:0 4px;border-radius:4px}
+#races button i.buy{background:#1fae5c;color:#fff}
+#races button i.skip{background:#5a2b2b;color:#ffb3ad}
+#races button i.either{color:#9a9ca0}
 #races button.done{background:transparent;color:#62656b}
 #races button.odds{box-shadow:inset 0 -3px 0 var(--acc)}
 #races button[aria-pressed=true]{background:var(--acc);color:#fff;box-shadow:none}
@@ -134,6 +138,14 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 b{display:block;font:700 19px "Inter Tight";color:var(--ink)}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
+/* 買う/見送り */
+.judge{display:flex;align-items:flex-start;gap:10px;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13px;line-height:1.55}
+.judge b{display:block;font-size:19px;line-height:1.2;margin-bottom:2px}
+.judge .ic{font-size:22px;line-height:1.1;width:26px;flex:none;text-align:center}
+.judge.buy{background:#1fae5c;color:#fff}
+.judge.skip{background:light-dark(#fde3e1,#4a2323);color:light-dark(#8f1d16,#ffc9c4)}
+.judge.either,.judge.wait{background:var(--soft);color:var(--ink)}
+.judge.either b,.judge.wait b{color:var(--mute)}
 /* タブ・設定 */
 .top .r{display:flex;align-items:center;gap:10px}
 #gear{width:34px;height:34px;border-radius:9px;color:#c9cacc;font-size:18px;display:grid;place-items:center}
@@ -160,6 +172,8 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .rv td:first-child,.rv th:first-child{text-align:left}
 .rv tr[data-r]{cursor:pointer}
 .rv .car{width:20px;height:20px;font-size:12px}
+.jb{display:block;font:700 9.5px "Noto Sans JP";font-style:normal;border-radius:3px;padding:0 3px;width:fit-content;margin-top:1px}
+.jb.buy{background:#1fae5c;color:#fff}.jb.skip{background:light-dark(#fde3e1,#5a2b2b);color:light-dark(#8f1d16,#ffb3ad)}.jb.either{color:var(--mute)}
 .rv tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .rvsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
 .rvsum div{background:var(--soft);border-radius:10px;padding:7px 8px;font-size:11.5px;color:var(--mute)}
@@ -187,7 +201,8 @@ const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record:
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
 let view = { tab: "yosou", bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p", rvOpen: false, set: false };
-const rcache = {};  // 結果が出たレースのデータ (もう変わらないので保存)
+const rcache = {};
+const jcache = {};  // レースごとの 狙い目/見送り 判定  // 結果が出たレースのデータ (もう変わらないので保存)
 const ck = (c) => c.join("-");
 const hitOf = (res) => ({
   ex: res && res.rtw && res.rtw[0] ? res.rtw[0][0] + "-" + res.rtw[0][1] : null,
@@ -228,13 +243,23 @@ async function loadIndex() {
   $("upd").textContent = "更新 " + (index.updatedAt || "").replace("T", " ").slice(5, 16);
   const vs = index.venues || [];
   if (!vs.length) { $("venues").innerHTML = ""; $("races").innerHTML = ""; $("content").innerHTML = '<p class="empty">本日の開催はありません。</p>'; return; }
-  if (!vs.find((v) => v.placeKey === cur.v)) cur.v = vs[0].placeKey;
+  if (!vs.find((v) => v.placeKey === cur.v)) cur.v = (vs.find((v) => v.races.some((r) => !r.done)) || vs[0]).placeKey;
   drawVenues();
   const v = vs.find((x) => x.placeKey === cur.v);
   if (!cur.r || !v.races.find((r) => r.raceNo === cur.r)) cur.r = nextRace(v);
   drawRaces();
   await loadRace();
   drawReview();
+  loadJudges(v);
+}
+
+// これからのレースを全部読んで、狙い目/見送りをレース番号のボタンに出す
+async function loadJudges(v) {
+  const up = v.races.filter((r) => !r.done && r.hasOdds);
+  await Promise.all(up.map(async (r) => {
+    try { const rc = await getJSON(`${base}${v.date}/${v.placeKey}/${r.raceNo}.json`); jcache[`${v.date}/${v.placeKey}/${r.raceNo}`] = A.judge(M.predict(rc, settings)); } catch (e) {}
+  }));
+  if (cur.v === v.placeKey) drawRaces();
 }
 
 // 今日の答え合わせ: 結果が出たレースを、結論カードの買い目 (2連単3点・3連単5点) と負けない買い方で採点
@@ -257,14 +282,15 @@ async function drawReview() {
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
     const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
-    const skip = !!(A.advise(out).lines.find((l) => l.k === "注意"));
+    const jd = A.judge(out), skip = jd.k !== "buy";
     T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
     T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
     if (!skip) { T.nk++; T.ck += 300; T.rk += e2 ? pay2 : 0; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
-    return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R</td><td>${combo(race.result.rt3[0] ? race.result.rt3[0].slice(0, 3) : race.result.rtw[0].slice(0, 2))}</td>
+    const JL = { buy: '<i class="jb buy">狙い</i>', skip: '<i class="jb skip">見送</i>', either: '<i class="jb either">△</i>', wait: "" };
+    return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R${JL[jd.k]}</td><td>${combo(race.result.rt3[0] ? race.result.rt3[0].slice(0, 3) : race.result.rtw[0].slice(0, 2))}</td>
       <td>${car(out.ranked[0].carNo)}</td><td>${mark(e2)}</td><td>${mark(e3)}</td>
       <td class="n">${s ? (sh ? `<span class="ok">+${(sp - s.total).toLocaleString()}</span>` : `<span class="ng">−${s.total.toLocaleString()}</span>`) : "-"}</td></tr>`;
   });
@@ -275,7 +301,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。見送り候補を除くと${T.nk}Rで回収${roi(T.rk, T.ck)}。</p>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。</p>
     <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -291,7 +317,8 @@ function drawVenues() {
 function drawRaces() {
   const v = index.venues.find((x) => x.placeKey === cur.v);
   $("races").innerHTML = v.races.map((r) =>
-    `<button data-r="${r.raceNo}" class="${r.done ? "done" : r.hasOdds ? "odds" : ""}" aria-pressed="${r.raceNo === cur.r}">${r.raceNo}R</button>`).join("");
+    { const j = !r.done && jcache[`${v.date}/${v.placeKey}/${r.raceNo}`];
+      return `<button data-r="${r.raceNo}" class="${r.done ? "done" : ""}" aria-pressed="${r.raceNo === cur.r}">${r.raceNo}R${j && j.short ? `<i class="${j.k}">${j.short}</i>` : ""}</button>`; }).join("");
   $("races").querySelector("[aria-pressed=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
@@ -308,7 +335,6 @@ async function loadRace() {
 function verdict(ad) {
   if (!ad) return "";
   if (ad.level === "混戦") return `<p class="verdict"><b>混戦</b>　過去の検証では回収率が低いレース。見送りも手。</p>`;
-  if (ad.lines.find((x) => x.k === "注意")) return `<p class="verdict"><b>見送り候補</b>　本命が人気しすぎ。過去の検証では、こういうレースを買わないと2連単の回収率が約5ポイント上がりました。</p>`;
   const l = ad.lines.find((x) => x.k === "穴");
   return l ? `<p class="verdict"><b>${esc(l.k)}</b>　${esc(l.t)}</p>` : "";
 }
@@ -327,7 +353,7 @@ function render() {
   if (sample) h += `<div class="banner">サンプル表示中（飯塚 12/21 8R の実データ）</div>`;
 
   const ad = A.advise(out);
-  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>${ad ? `<span class="lv ${ad.level === "堅い" ? "hard" : ""}">${ad.level}</span>` : ""}
+  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>
     <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
@@ -340,6 +366,10 @@ function render() {
   const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
     ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
     ${R.rt3[0] ? `<span>3連単 <b>${R.rt3[0][3].toLocaleString()}円</b>${R.rt3[0][4] ? "（" + R.rt3[0][4] + "人気）" : ""}</span>` : ""}</div>` : "";
+  const J = A.judge(out);
+  if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
+  const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
+  h += `<div class="judge ${J.k}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
