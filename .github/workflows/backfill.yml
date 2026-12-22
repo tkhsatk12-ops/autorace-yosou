@@ -1,0 +1,70 @@
+name: 過去データの取り込み
+
+# 指定した期間の過去レース（出走表・確定オッズ・払戻）を hist ブランチに取り込む。
+# 1か月ずつ取り込んで保存し、5時間たったら自分をもう一度起動して続きから再開する（取得済みは飛ばす）。
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "開始日 (例 2025-01-01)"
+        required: true
+      to:
+        description: "終了日 (例 2026-09-30)"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 過去データを取り出す (hist ブランチ)
+        run: |
+          git fetch origin hist
+          git worktree add hist -B hist origin/hist
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: 1か月ずつ取り込む (新しい月から)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ github.event.inputs.from }}
+          TO: ${{ github.event.inputs.to }}
+        run: |
+          START=$(date +%s)
+          save() {
+            cd hist
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -qm "過去データ取り込み $1"
+              for i in 1 2 3 4; do
+                git pull -q --rebase origin hist && git push -q origin HEAD:hist && break
+                sleep $((i * 10))
+              done
+            fi
+            cd ..
+          }
+          M=$(date -d "${TO:0:7}-01" +%F)
+          while [ "$M" \> "$(date -d "${FROM:0:7}-01 -1 day" +%F)" ]; do
+            S="$M"; [ "$S" \< "$FROM" ] && S="$FROM"
+            E=$(date -d "$M +1 month -1 day" +%F); [ "$E" \> "$TO" ] && E="$TO"
+            echo "=== $S 〜 $E ==="
+            python3 backfill.py --out hist/data --from "$S" --to "$E" 2>&1 | grep -v "^\[" | tail -5 || true
+            save "$S〜$E"
+            if [ $(( $(date +%s) - START )) -gt 18000 ]; then
+              gh workflow run backfill.yml --ref main -R "$GITHUB_REPOSITORY" -f from="$FROM" -f to="$TO"
+              echo "時間切れ前に続きを起動しました"; exit 0
+            fi
+            M=$(date -d "$M -1 month" +%F)
+          done
+          echo "完了: $FROM 〜 $TO"
+          find hist/data -name '[0-9]*.json' | wc -l
