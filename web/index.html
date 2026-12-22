@@ -36,6 +36,8 @@ header{background:var(--track);color:#f2f0ea;position:sticky;top:0;z-index:5;box
 #races button i.buy{background:#1fae5c;color:#fff}
 #races button i.skip{background:#5a2b2b;color:#ffb3ad}
 #races button i.either{color:#9a9ca0}
+#races button i.prov{background:transparent;box-shadow:inset 0 0 0 1px currentColor}
+#races button i.buy.prov{color:#5fd68f}#races button i.skip.prov{color:#ff9c94}
 #races button.done{background:transparent;color:#62656b}
 #races button.odds{box-shadow:inset 0 -3px 0 var(--acc)}
 #races button[aria-pressed=true]{background:var(--acc);color:#fff;box-shadow:none}
@@ -144,6 +146,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .judge .ic{font-size:22px;line-height:1.1;width:26px;flex:none;text-align:center}
 .judge.buy{background:#1fae5c;color:#fff}
 .judge.skip{background:light-dark(#fde3e1,#4a2323);color:light-dark(#8f1d16,#ffc9c4)}
+.judge.prov{opacity:.85;background-image:repeating-linear-gradient(135deg,transparent 0 10px,rgba(255,255,255,.06) 10px 20px)}
 .judge.either,.judge.wait{background:var(--soft);color:var(--ink)}
 .judge.either b,.judge.wait b{color:var(--mute)}
 /* タブ・設定 */
@@ -319,7 +322,7 @@ function drawRaces() {
   const v = index.venues.find((x) => x.placeKey === cur.v);
   $("races").innerHTML = v.races.map((r) =>
     { const j = !r.done && jcache[`${v.date}/${v.placeKey}/${r.raceNo}`];
-      return `<button data-r="${r.raceNo}" class="${r.done ? "done" : ""}" aria-pressed="${r.raceNo === cur.r}">${r.raceNo}R${j && j.short ? `<i class="${j.k}">${j.short}</i>` : ""}</button>`; }).join("");
+      return `<button data-r="${r.raceNo}" class="${r.done ? "done" : ""}" aria-pressed="${r.raceNo === cur.r}">${r.raceNo}R${j && j.short ? `<i class="${j.k}${j.prov ? " prov" : ""}">${j.prov ? "仮" : ""}${j.short}</i>` : ""}</button>`; }).join("");
   $("races").querySelector("[aria-pressed=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
@@ -370,7 +373,7 @@ function render() {
   const J = A.judge(out);
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
-  h += `<div class="judge ${J.k}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
+  h += `<div class="judge ${J.k}${J.prov ? " prov" : ""}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>

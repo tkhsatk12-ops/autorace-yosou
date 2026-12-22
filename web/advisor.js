@@ -137,6 +137,14 @@
 
   // 買うか見送るか (11/20〜の学習に使っていない667レースで検証。2連単3点の回収率: 狙い目 83%/93%、見送り 70%/79%)
   function judge(out) {
+    const j = judgeCore(out);
+    // 試走前は予想が大きく変わるので仮の判定 (試走タイムが入ってから確定)
+    if (j.k !== "wait" && !out.riders.some((r) => r.f.trial !== null)) {
+      j.prov = true; j.label += "（仮）"; j.why += "試走前の仮の判定で、試走タイムが出ると変わることがあります。";
+    }
+    return j;
+  }
+  function judgeCore(out) {
     if (!out.hasMarket) return { k: "wait", label: "判定待ち", short: "", why: "オッズが固まると判定します。" };
     const fav = out.ranked[0];
     const mfav = out.riders.slice().sort((x, y) => y.marketP - x.marketP)[0];
