@@ -72,6 +72,7 @@ h3{margin:0 0 10px;font-size:15px}
 .bt{display:inline-flex;align-items:center;gap:6px;background:#2a2d32;border-radius:8px;padding:4px 8px 4px 4px}
 .bt small{font:600 12px "Inter Tight";color:#bbb}
 .bt.ev small{color:#7ff0b0}
+.bt.ana{background:#2e2540}.bt.ana small{color:#d3b6ff}
 
 /* 一覧 */
 .list{width:100%;border-collapse:collapse}
@@ -277,7 +278,7 @@ async function drawReview() {
     if (rcache[path].result) rs.push(rcache[path]);
   }
   const bud = settings.budget || 1000;
-  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0 };
+  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0, ac: 0, ar: 0, ah: 0 };
   const rows = rs.map((race) => {
     const out = M.predict(race, settings), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
@@ -289,6 +290,7 @@ async function drawReview() {
     T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
     T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
     if (!skip) { T.nk++; T.ck += 300; T.rk += e2 ? pay2 : 0; }
+    { const an = A.longshots(out, 3); T.ac += an.length * 100; T.ar += an.some((x) => isHit(x, h)) ? pay3 : 0; T.ah += an.some((x) => isHit(x, h)) ? 1 : 0; }
     if (!skip) { const ce = A.cheapExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
@@ -305,7 +307,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収${roi(T.cr, T.cc)}。</p>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収${roi(T.ar, T.ac)}。</p>
     <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -364,6 +366,7 @@ function render() {
   const top = out.ranked.slice(0, 4);
   const ex = out.exacta.slice(0, 3), tri = out.trifecta.slice(0, 5);
   const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
+  const ana = A.longshots(out, 3);
   const H = hitOf(race.result);
   const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
   const R = race.result;
@@ -377,7 +380,8 @@ function render() {
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
-    ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl>${verdict(ad)}</section>`;
+    ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}
+    ${ana.length ? `<dt>大穴</dt><dd>${ana.map((x) => bt(x, "ana")).join("")}</dd>` : ""}</dl>${verdict(ad)}</section>`;
   const TABS = [["yosou", "予想"], ["list", "選手"], ["bets", "買い目"], ["safe", "負けない"]];
   h += `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}</button>`).join("")}</nav>`;
   const head = h; h = "";
@@ -442,7 +446,7 @@ function render() {
   h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>理論回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
     <p class="note">妙味の緑 = 人気より評価が高い組。点線より下は点数外。</p></section>`;
 
-  const pB = cheapSection(out, J) + h; h = "";
+  const pB = cheapSection(out, J) + h + anaSection(ana); h = "";
 
   // 負けない買い方
   const pS = safeSection(out);
@@ -458,6 +462,15 @@ function render() {
   h = head + ({ yosou: pY + h, list: pL, bets: pB, safe: pS }[view.tab] || "");
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
+}
+
+// 大穴枠 (お楽しみ)
+function anaSection(ana) {
+  if (!ana.length) return "";
+  const H = hitOf(race.result);
+  return `<section><h3>大穴枠<small>お楽しみ・少額で</small></h3><table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>的中率</th></tr></thead><tbody>${ana.map((x) =>
+    `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(x.odds, 1)}</td><td class="n">${pct(x.p, 2)}%</td></tr>`).join("")}</tbody></table>
+    <p class="note">3連単100〜300倍の中から、アプリの予想順に3点。過去の回収率は82〜89%で、当たるのは約55レースに1回。得をする買い方ではないので、遊びの範囲で。</p></section>`;
 }
 
 // 割安2連単 (検証中)

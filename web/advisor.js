@@ -168,7 +168,14 @@
       .filter((x) => x.odds < 50 && x.ratio >= 1.1).sort((a, b) => b.ratio - a.ratio);
   }
 
-  const api = { advise, safeBets, allocate, judge, cheapExacta };
+  // 大穴枠 (お楽しみ): 3連単100〜300倍の中から、アプリの予想順に3点。
+  // 前期1092R 的中1.8%・回収89% / 後期667R 的中1.8%・回収82%（約55レースに1回の的中）
+  function longshots(out, n) {
+    if (!out.hasMarket) return [];
+    return out.trifecta.filter((x) => x.odds >= 100 && x.odds < 300).slice(0, n || 3);
+  }
+
+  const api = { advise, safeBets, allocate, judge, cheapExacta, longshots };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);
