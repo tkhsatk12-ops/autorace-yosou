@@ -134,6 +134,18 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 b{display:block;font:700 19px "Inter Tight";color:var(--ink)}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
+/* タブ・設定 */
+.top .r{display:flex;align-items:center;gap:10px}
+#gear{width:34px;height:34px;border-radius:9px;color:#c9cacc;font-size:18px;display:grid;place-items:center}
+#gear[aria-pressed=true]{background:#f2f0ea;color:#141518}
+.tabs{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin:0 0 12px;position:sticky;top:var(--hh,108px);z-index:4}
+.tabs button{flex:1;height:38px;border-radius:9px;font-size:14px;font-weight:600;color:var(--mute)}
+.tabs button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.verdict{margin:12px 0 0;font-size:13.5px;line-height:1.6;color:#d9d9d9;border-top:1px solid #33363b;padding-top:10px}
+.verdict b{color:#fff}
+.rh .lv{margin-left:auto}
+#review section{padding:10px 14px}
+#settings[hidden]{display:none}
 /* 結果・答え合わせ */
 .res{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:#2a2d32;border-radius:12px;padding:8px 10px;margin-bottom:12px;font-size:13px;color:#ccc}
 .res b{color:#fff;font-size:14px}
@@ -156,11 +168,11 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 </head>
 <body>
 <header>
-  <div class="top"><b>オート予想</b><span id="upd">読み込み中…</span></div>
+  <div class="top"><b>オート予想</b><div class="r"><span id="upd">読み込み中…</span><button id="gear" aria-label="設定と検証結果" aria-pressed="false">⚙</button></div></div>
   <div class="scroll" id="venues"></div>
   <div class="scroll" id="races"></div>
 </header>
-<main><div id="review"></div><div id="content"><p class="empty">データを読み込み中…</p></div><div id="settings"></div></main>
+<main><div id="settings" hidden></div><div id="review"></div><div id="content"><p class="empty">データを読み込み中…</p></div></main>
 <script src="coef.js"></script>
 <script src="model.js"></script>
 <script src="advisor.js"></script>
@@ -171,10 +183,10 @@ const M = window.YosouModel;
 const A = window.YosouAdvisor;
 const KEY = "autoYosouSettings.v2";
 const MARKS = ["◎", "○", "▲", "△"];
-const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff" };
+const FCOL = { trial: "#ff5a1f", raceTime: "#e0a21c", recent: "#2a9d8f", record: "#5470d6", start: "#b05cc4", track: "#3d8bff", pos: "#8a8f98" };
 let settings = load();
 let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
-let view = { bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p", rvOpen: false };
+let view = { tab: "yosou", bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p", rvOpen: false, set: false };
 const rcache = {};  // 結果が出たレースのデータ (もう変わらないので保存)
 const ck = (c) => c.join("-");
 const hitOf = (res) => ({
@@ -286,6 +298,14 @@ async function loadRace() {
   render();
 }
 
+// 結論カードの一言: 見送り / 注意 / 穴 のうち一番大事なもの
+function verdict(ad) {
+  if (!ad) return "";
+  if (ad.level === "混戦") return `<p class="verdict"><b>混戦</b>　過去の検証では回収率が低いレース。見送りも手。</p>`;
+  const l = ad.lines.find((x) => x.k === "注意") || ad.lines.find((x) => x.k === "穴");
+  return l ? `<p class="verdict"><b>${esc(l.k)}</b>　${esc(l.t)}</p>` : "";
+}
+
 // 中穴: モデル順で 5〜20倍 の2連単 (過去の検証で回収率が比較的高かった買い方)
 function valuePicks(list, n) {
   return list.filter((x) => x.odds >= 5 && x.odds < 20).slice(0, n);
@@ -299,15 +319,16 @@ function render() {
   let h = "";
   if (sample) h += `<div class="banner">サンプル表示中（飯塚 12/21 8R の実データ）</div>`;
 
-  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>
-    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : "オッズ" + esc((od.updatedAt || "").slice(11, 16))) : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
+  const ad = A.advise(out);
+  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>${ad ? `<span class="lv ${ad.level === "堅い" ? "hard" : ""}">${ad.level}</span>` : ""}
+    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
   const top = out.ranked.slice(0, 4);
   const ex = out.exacta.slice(0, 3), tri = out.trifecta.slice(0, 5);
   const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
   const H = hitOf(race.result);
-  const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
+  const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
   const R = race.result;
   const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
     ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
@@ -315,13 +336,15 @@ function render() {
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
-    ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl></section>`;
+    ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}</dl>${verdict(ad)}</section>`;
+  const TABS = [["yosou", "予想"], ["list", "選手"], ["bets", "買い目"], ["safe", "負けない"]];
+  h += `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}</button>`).join("")}</nav>`;
+  const head = h; h = "";
 
-  // 予想コメント
-  const ad = A.advise(out);
-  if (ad) h += `<section><h3>予想コメント<span class="lv ${ad.level === "堅い" ? "hard" : ""}">${ad.level}</span></h3><dl class="cm">${ad.lines.map((l) =>
-    `<dt class="${l.k === "結論" ? "k" : ""}">${esc(l.k)}</dt><dd class="${l.k === "結論" ? "k" : ""}">${esc(l.t)}</dd>`).join("")}</dl>
-    <p class="note">データとこのアプリの予想スコアから自動で書いたコメントです。</p></section>`;
+  // 予想コメント (結論は上のカードと同じなので省く)
+  if (ad) h += `<section><dl class="cm">${ad.lines.filter((l) => l.k !== "結論").map((l) =>
+    `<dt>${esc(l.k)}</dt><dd>${esc(l.t)}</dd>`).join("")}</dl></section>`;
+  const pY = h; h = "";
 
   // 選手一覧
   const best = (key, lower) => {
@@ -330,7 +353,7 @@ function render() {
   };
   const bTrial = best("trial", true), bSt = best("st", true);
   const maxP = out.ranked[0].winP;
-  h += `<section><h3>選手ランキング</h3><table class="list"><thead><tr><th></th><th></th><th>選手</th><th>ハンデ</th><th>試走</th><th>ST</th><th>勝率</th></tr></thead><tbody>`;
+  h += `<section><table class="list"><thead><tr><th></th><th></th><th>選手</th><th>ハンデ</th><th>試走</th><th>ST</th><th>勝率</th></tr></thead><tbody>`;
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
@@ -344,6 +367,7 @@ function render() {
         <div>単勝<b>${r.tnsOdds ? fx(r.tnsOdds, 1) : "-"}</b></div><div>人気の勝率<b>${r.marketP !== null ? pct(r.marketP, 0) + "%" : "-"}</b></div></div>
         <div class="dt"><div>良 2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿 2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
         <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
+        <div class="dt" style="grid-template-columns:1fr"><div>スタート位置<b>${r.handicap}m・内から${f.slot}番目${f.blockGap ? `・${f.blocker}番の真後ろ（${f.blockGap}m前）` : r.x.free ? "・前が空いている" : ""}${f.stFront !== null && f.stFront !== undefined ? `　STは前より${f.stFront >= 0 ? "速い" : "遅い"}（${f.stFront >= 0 ? "+" : ""}${f.stFront.toFixed(2)}）` : ""}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
         ${M.activeFactors().map((fa) => {
           const z = Math.max(-2, Math.min(2, r.z[fa.key])), w = Math.abs(z) / 4 * 100;
@@ -354,29 +378,33 @@ function render() {
   }).join("");
   h += `</tbody></table><p class="note">行をタップで詳細。オレンジ文字はメンバー最速。</p></section>`;
 
+  const pL = h; h = "";
+
   // 買い目
   const list = view.bet === "rtw" ? out.exacta : out.trifecta;
   const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
   const byP = view.sort === "p";
   const rows = (byP ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, Math.max(nPts, 1) + 5);
   let cum = 0;
-  h += `<section><h3>買い目</h3><div class="bar">
+  h += `<section><div class="bar">
       <div class="seg"><button data-b="rtw" aria-pressed="${view.bet === "rtw"}">2連単</button><button data-b="rt3" aria-pressed="${view.bet === "rt3"}">3連単</button></div>
       <div class="seg"><button data-s="m" aria-pressed="${!byP}">推奨順</button><button data-s="p" aria-pressed="${byP}">的中率順</button></div></div>
     <table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>妙味</th><th>累計</th></tr></thead><tbody>`;
   h += rows.map((x, i) => {
     cum += x.p;
-    return `<tr class="${i === nPts ? "cut" : ""} ${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds ? fx(x.odds, 1) : "-"}</td>
+    return `<tr class="${i === nPts ? "cut" : ""} ${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds && out.hasMarket ? fx(x.odds, 1) : "-"}</td>
       <td class="n ${x.edge !== null && x.edge >= settings.minEdge ? "hi" : ""}">${x.edge !== null ? fx(x.edge, 2) : "-"}</td><td class="n">${pct(cum, 0)}%</td></tr>`;
   }).join("");
   const buy = rows.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
   h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>理論回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
-    <p class="note">推奨順 = このアプリの予想の順（過去の検証で人気順より回収率が高かった並び）。的中率はオッズも使って実際の的中に合わせた値。妙味 = 予想÷大勢の見立て（緑は${settings.minEdge.toFixed(1)}以上で、人気より評価が高い組）。点線より下は点数外。</p></section>`;
+    <p class="note">妙味の緑 = 人気より評価が高い組。点線より下は点数外。</p></section>`;
+
+  const pB = h; h = "";
 
   // 負けない買い方
-  h += safeSection(out);
+  const pS = safeSection(out);
 
   // 参考
   if (od) {
@@ -386,14 +414,14 @@ function render() {
       <dt>3連単人気</dt><dd class="n">${(od.pop3 || []).slice(0, 5).map((p) => `${esc(p.no1)}-${esc(p.no2)}-${esc(p.no3)} <small>${esc(p.odds)}</small>`).join("　") || "-"}</dd>
       <dt>晴予想</dt><dd class="n">${line(e.sunny)}</dd><dt>雨予想</dt><dd class="n">${line(e.rain)}</dd><dt>AI予想</dt><dd class="n">${line(e.ai)}</dd></dl></details></section>`;
   }
-  h += validationSection();
+  h = head + ({ yosou: pY + h, list: pL, bets: pB, safe: pS }[view.tab] || "");
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
 }
 
 function safeSection(out) {
   let h = `<section><h3>負けない買い方<small>当たればどれでもプラス</small></h3>`;
-  if (!out.hasMarket) return h + `<p class="note">このレースのオッズがまだ取れていません。発売が始まると数分以内に計算されます。</p></section>`;
+  if (!out.hasMarket) return h + `<p class="note">まだ投票が少なく、オッズが固まっていません（売れていない組が0.0倍のまま）。全員の単勝オッズが出そろうと自動で計算されます。目安は前のレースが終わるころです。</p></section>`;
   const bud = settings.budget || 1000;
   h += `<div class="bud">${BUDGETS.map((b) => `<button data-bud="${b}" aria-pressed="${b === bud}">${b.toLocaleString()}円</button>`).join("")}
     <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${bud}" aria-label="予算（円）"></div>
@@ -407,7 +435,7 @@ function safeSection(out) {
     <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>的中率<b>${pct(s.hitP, 0)}%</b></div>
     ${race.result ? `<div>結果<b class="${sh ? "plus" : "minus"}">${sh ? "+" + (sh.payout - s.total).toLocaleString() : "−" + s.total.toLocaleString()}円</b></div>`
       : `<div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div>`}</div>
-    <p class="note">オッズの逆数に合わせて100円単位で配分し、どれが当たっても投資額の1.1倍以上戻るようにしています。外れれば投資額は失います（${s.bets.length}点で外れる確率${pct(1 - s.hitP, 0)}%）。${view.sm === "ev" ? "回収重視は妙味1.2以上（人気より評価が高い組）だけで作るので、的中率は下がります。" : ""}オッズは締切まで動くので、買う直前に確認してください。</p></section>`;
+    <p class="note">どれが当たっても投資の1.1倍以上戻る配分。外れる確率${pct(1 - s.hitP, 0)}%。オッズは締切まで動きます。</p></section>`;
   return h;
 }
 
@@ -432,7 +460,7 @@ function slider(id, label, val, min, max, step) {
   return `<div class="sl"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><output>${val}</output></div>`;
 }
 function drawSettings() {
-  $("settings").innerHTML = `<section><details><summary>予想の調整</summary>
+  $("settings").innerHTML = validationSection() + `<section><details><summary>予想の調整</summary>
     <p class="grp">要素の効き（%）。100 = 過去${esc(M.COEF.races)}レースで学習した値</p>
     ${M.activeFactors().map((f) => slider("w_" + f.key, f.label, settings.w[f.key], 0, 200, 10)).join("")}
     <p class="grp">オッズ（人気）の効き（%）。0で自分の予想だけ</p>
@@ -453,6 +481,8 @@ document.addEventListener("click", (e) => {
   if (row) { const c = Number(row.dataset.c); view.open = view.open === c ? null : c; render(); return; }
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.id === "gear") { view.set = !view.set; b.setAttribute("aria-pressed", view.set); $("settings").hidden = !view.set; if (view.set) window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (b.dataset.tab) { view.tab = b.dataset.tab; render(); return; }
   if (b.dataset.v) { cur.v = b.dataset.v; cur.r = null; loadIndex(); }
   else if (b.dataset.r) { cur.r = Number(b.dataset.r); drawRaces(); loadRace(); }
   else if (b.dataset.b) { view.bet = b.dataset.b; render(); }
@@ -479,6 +509,8 @@ document.addEventListener("input", (e) => {
 });
 
 drawSettings();
+const setHH = () => document.documentElement.style.setProperty("--hh", document.querySelector("header").offsetHeight + "px");
+setHH(); addEventListener("resize", setHH);
 loadIndex();
 setInterval(() => { if (!sample && document.visibilityState === "visible") loadIndex(); }, 60000);
 }

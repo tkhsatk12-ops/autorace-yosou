@@ -19,14 +19,16 @@
       record: () => `2連対率${f.rate2 !== null ? f.rate2.toFixed(0) : "-"}%で地力上位（${r.rank}）`,
       start: () => `ST${f.st !== null ? f.st.toFixed(2) : "-"}とスタートが速い`,
       track: () => `${wetK}走路の2連対率${(out.wet ? f.wetRate : f.goodRate) ?? "-"}%で${wetK}が得意`,
+      pos: () => r.handicap > Math.min(...out.riders.map((q) => q.handicap)) && !f.blockGap ? "スタート位置の前が空いている" : `内から${f.slot}番目の好位置`,
     };
     const weak = {
       trial: "試走タイムは物足りない", raceTime: "競走タイムは見劣る", recent: "近況はいまひとつ",
       record: "地力は見劣る", start: "スタートが遅め", track: `${wetK}走路は苦手`,
+      pos: f.blockGap ? `スタート位置が${f.blocker}番の真後ろ` : "スタート位置が不利",
     };
     const zs = Object.entries(r.z).filter(([k]) => (out.settings.w[k] || 0) > 0).sort((a, b) => b[1] - a[1]);
-    const good = zs.filter(([, z]) => z >= 0.4).slice(0, 2).map(([k]) => txt[k]());
-    const bad = zs.filter(([, z]) => z <= -0.6).slice(-1).map(([k]) => weak[k]);
+    const good = zs.filter(([k, z]) => z >= 0.4 && txt[k]).slice(0, 2).map(([k]) => txt[k]());
+    const bad = zs.filter(([k, z]) => z <= -0.6 && weak[k]).slice(-1).map(([k]) => weak[k]);
     return { good, bad };
   }
 
@@ -57,6 +59,18 @@
       if (lead && lead.f.st !== null) ten += `スタートは${who(lead)}（ST${lead.f.st.toFixed(2)}）が先行しそう。`;
       if (fav.handicap === hcs[hcs.length - 1]) ten += `本命は最後方から${hcs[hcs.length - 1] - hcs[0]}m差を追う形で、前が粘ると届かない場面も。`;
       else if (fav.handicap === hcs[0]) ten += "本命は前から逃げる形で、捕まらなければそのまま押し切り。";
+      // スタート位置: 上位3人について、前の選手とコースが被るか
+      const byCar = Object.fromEntries(out.riders.map((r) => [r.carNo, r]));
+      const pos = [];
+      for (const r of R.slice(0, 3)) {
+        if (r.handicap === hcs[0]) continue;
+        if (r.f.blockGap === 10) {
+          const b = byCar[r.f.blocker];
+          const st = r.f.stFront;
+          pos.push(`${who(r)}は${b ? who(b) : r.f.blocker + "番"}の真後ろ（10m前）でスタートが出にくい${st !== null && st >= 0.02 ? "が、STは前より速く抜け出せる可能性あり" : st !== null && st <= -0.02 ? "うえ、STも前より遅い" : ""}`);
+        } else if (r.x.free === 1) pos.push(`${who(r)}は前のコースが空いていて出やすい`);
+      }
+      if (pos.length) ten += pos.slice(0, 2).join("。") + "。";
     } else ten = "全員同ハンデ。スタートの速さがそのまま位置取りになる。";
     lines.push({ k: "展開", t: ten });
 

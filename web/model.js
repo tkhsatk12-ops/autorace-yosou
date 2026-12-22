@@ -10,7 +10,7 @@
   // 画面のスライダー (%)。100 = 学習した値そのまま
   const DEFAULT_SETTINGS = {
     minEdge: 1.3,    // 妙味の目安 (モデル÷大勢)
-    w: { trial: 100, raceTime: 100, recent: 100, record: 100, start: 100, track: 100 },
+    w: { trial: 100, raceTime: 100, recent: 100, record: 100, start: 100, track: 100, pos: 100 },
     marketMix: 100,  // オッズ(人気)の効き 0-200%
     sharpness: 100,  // 力差の反映 50-200%
     points2: 6,
@@ -26,6 +26,7 @@
     { key: "record", label: "成績", feats: ["r1", "r2", "r3", "rank", "win90", "dev", "age", "mark"], desc: "通算の勝率・連対率、ランク、公式の印など" },
     { key: "start", label: "ST", feats: ["st"], desc: "平均スタートタイミング" },
     { key: "track", label: "適性", feats: ["apt", "cond"], desc: "今日の走路状態（良 / 湿・斑）が得意か" },
+    { key: "pos", label: "位置", feats: ["blk10", "blk20", "slot", "stFront", "nLine", "free"], desc: "ハンデ構成とスタート位置（前の選手とコースが被るか、そのときSTで前に出られるか）" },
   ];
   const GROUP = {};
   FACTORS.forEach((g) => g.feats.forEach((f) => (GROUP[f] = g.key)));
@@ -106,6 +107,34 @@
     return { x, f };
   }
 
+  // ハンデ構成からスタート位置を出す。
+  // 同じハンデの選手は車番の小さい順に内から並ぶので、10m前の列に同じ位置(内からk番目)の選手がいると真後ろになり出にくい。
+  function addStructure(players, rows) {
+    const lines = {};
+    players.forEach((p, i) => { const h = p.handicap || 0; (lines[h] = lines[h] || []).push(i); });
+    Object.values(lines).forEach((l) => l.sort((a, b) => players[a].carNo - players[b].carNo));
+    const stOf = (i) => rows[i].f.st;
+    players.forEach((p, i) => {
+      const h = p.handicap || 0, line = lines[h], k = line.indexOf(i);
+      const f10 = lines[h - 10] || [], f20 = lines[h - 20] || [];
+      const front = f10[k] !== undefined ? f10[k] : null;           // 真後ろになる 10m前の選手
+      const front20 = f20[k] !== undefined ? f20[k] : null;
+      const ahead = players.filter((q) => (q.handicap || 0) < h).length;
+      const x = rows[i].x, f = rows[i].f;
+      x.blk10 = front !== null ? 1 : 0;
+      x.blk20 = front20 !== null ? 1 : 0;
+      x.slot = -k;                                                   // 内ほど大きい
+      x.nLine = -line.length;
+      x.free = ahead === 0 ? 0 : front === null && front20 === null ? 1 : 0;   // 前に選手がいるが、コースは空いている
+      x.stFront = front !== null && stOf(i) !== null && stOf(front) !== null ? stOf(front) - stOf(i) : null;  // 真後ろの選手よりSTが速いほど+
+      f.slot = k + 1; f.lineN = line.length;
+      f.blocker = front !== null ? players[front].carNo : front20 !== null ? players[front20].carNo : null;
+      f.blockGap = front !== null ? 10 : front20 !== null ? 20 : null;
+      f.stFront = x.stFront;
+    });
+    return rows;
+  }
+
   // レース内で標準化 (欠損は平均扱い=0)
   function standardize(rows, feats) {
     const Z = rows.map(() => ({}));
@@ -150,7 +179,7 @@
     const wet = isWet(race.situationCode);
     const distance = race.distance || 3100;
     const players = prog.players.filter((p) => !p.absent);
-    const feats = players.map((p) => features(p, prog, wet, distance));
+    const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)));
     const mlp = marketLogP(players, race.odds);
     const C = mlp ? COEF.withMkt : COEF.noMkt;
     const keys = Object.keys(C.beta);
@@ -222,7 +251,7 @@
   }
 
   const activeFactors = () => FACTORS.filter((fa) => fa.feats.some((f) => f in COEF.noMkt.beta || f in COEF.withMkt.beta));
-  const api = { activeFactors, predict, features, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
+  const api = { activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouModel = api;
 })(typeof window !== "undefined" ? window : globalThis);
