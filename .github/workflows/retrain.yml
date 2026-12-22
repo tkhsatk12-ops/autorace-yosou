@@ -36,6 +36,13 @@ jobs:
           git fetch origin hist
           git worktree add hist origin/hist
 
+      - name: アプリが取った当日データを追加 (締切前オッズ付き)
+        run: |
+          if git fetch -q origin live 2>/dev/null; then
+            mkdir -p /tmp/live && git archive FETCH_HEAD data | tar x -C /tmp/live
+            python3 merge_live.py /tmp/live/data hist/data
+          fi
+
       - name: 新しく終わったレースを追加
         run: |
           FROM=$(TZ=Asia/Tokyo date -d '7 days ago' +%F)

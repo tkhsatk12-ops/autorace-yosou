@@ -148,7 +148,19 @@
     return { k: "either", label: "どちらでも", short: "△", why: `アプリの本命${name(fav)}と人気の本命${name(mfav)}が違う。成績はばらつくので、買うなら少額で。` };
   }
 
-  const api = { advise, safeBets, allocate, judge };
+  // 割安2連単 (検証中): 同じ1-2着の3連単を足した確率が、2連単の確率より1.1倍以上高い組 (50倍未満)。
+  // 2連単が3連単に比べて売れ残っている = 2連単の方が払戻が多めになっている組。
+  // 前期1089R/後期661Rの確定オッズで 回収97% (狙い目レースに限ると100%)。締切前オッズでは未検証。
+  function cheapExacta(out, oddsKey) {
+    const ex = out.exacta.filter((x) => x.odds), tr = out.trifecta.filter((x) => x.odds);
+    if (!out.hasMarket || ex.length < out.exacta.length * 0.8 || tr.length < out.trifecta.length * 0.8) return [];
+    const S2 = ex.reduce((s, x) => s + 1 / x.odds, 0), S3 = tr.reduce((s, x) => s + 1 / x.odds, 0), syn = {};
+    tr.forEach((x) => { const k = x.combo[0] + "-" + x.combo[1]; syn[k] = (syn[k] || 0) + 1 / x.odds / S3; });
+    return ex.map((x) => ({ ...x, ratio: (syn[x.combo.join("-")] || 0) / (1 / x.odds / S2) }))
+      .filter((x) => x.odds < 50 && x.ratio >= 1.1).sort((a, b) => b.ratio - a.ratio);
+  }
+
+  const api = { advise, safeBets, allocate, judge, cheapExacta };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);

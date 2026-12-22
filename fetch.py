@@ -198,6 +198,9 @@ def fetch_venue(cl, t, out):
             race["oddsAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
             if not upcoming:
                 race["finalTried"] = True
+                # 締切前に最後に取ったオッズを残す (買う時点のオッズでの検証用)
+                if race.get("odds") and not race["odds"].get("final") and not race.get("oddsPre"):
+                    race["oddsPre"] = dict(race["odds"], fetchedAt=race.get("oddsAt"))
             if res.get("result") == "Success" and res.get("body"):
                 race["odds"] = slim_odds(res["body"])
                 # オッズ側の試走タイムが新しいことがあるので反映

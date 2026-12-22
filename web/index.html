@@ -274,7 +274,7 @@ async function drawReview() {
     if (rcache[path].result) rs.push(rcache[path]);
   }
   const bud = settings.budget || 1000;
-  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0 };
+  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0 };
   const rows = rs.map((race) => {
     const out = M.predict(race, settings), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
@@ -286,6 +286,7 @@ async function drawReview() {
     T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
     T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
     if (!skip) { T.nk++; T.ck += 300; T.rk += e2 ? pay2 : 0; }
+    if (!skip) { const ce = A.cheapExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
@@ -301,7 +302,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。</p>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収${roi(T.cr, T.cc)}。</p>
     <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -438,7 +439,7 @@ function render() {
   h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>理論回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
     <p class="note">妙味の緑 = 人気より評価が高い組。点線より下は点数外。</p></section>`;
 
-  const pB = h; h = "";
+  const pB = cheapSection(out, J) + h; h = "";
 
   // 負けない買い方
   const pS = safeSection(out);
@@ -454,6 +455,19 @@ function render() {
   h = head + ({ yosou: pY + h, list: pL, bets: pB, safe: pS }[view.tab] || "");
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
+}
+
+// 割安2連単 (検証中)
+function cheapSection(out, J) {
+  const list = A.cheapExacta(out);
+  let h = `<section><h3>割安2連単<small>検証中</small></h3>`;
+  if (!out.hasMarket) return h + `<p class="note">オッズが固まると表示します。</p></section>`;
+  if (!list.length) return h + `<p class="note">このレースには該当する組がありません。</p></section>`;
+  const H = hitOf(race.result);
+  h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>的中率</th></tr></thead><tbody>${list.map((x) =>
+    `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(x.odds, 1)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
+    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。過去1,750レースの確定オッズで回収率97%、狙い目レースに限ると100%でした${J.k === "buy" ? "（このレースは狙い目）" : ""}。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+  return h;
 }
 
 function safeSection(out) {
