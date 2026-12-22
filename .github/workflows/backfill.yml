@@ -1,6 +1,7 @@
 name: 過去データの取り込み
 
-# 指定した期間の過去レース（出走表・確定オッズ・払戻）を hist ブランチに取り込む。
+# 指定した期間の過去レース（出走表・確定オッズ・払戻）を archive ブランチに取り込む。
+# 毎日の学習し直しは直近だけの hist ブランチを使い、archive は検証・分析用（2018年〜、数万レース）。
 # 1か月ずつ取り込んで保存し、5時間たったら自分をもう一度起動して続きから再開する（取得済みは飛ばす）。
 on:
   workflow_dispatch:
@@ -11,6 +12,9 @@ on:
       to:
         description: "終了日 (例 2026-09-30)"
         required: true
+      branch:
+        description: "保存先ブランチ"
+        default: archive
 
 permissions:
   contents: write
@@ -27,18 +31,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 過去データを取り出す (hist ブランチ)
+      - name: 保存先ブランチを取り出す (無ければ作る)
+        env:
+          BR: ${{ github.event.inputs.branch || 'archive' }}
         run: |
-          git fetch origin hist
-          git worktree add hist -B hist origin/hist
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin "$BR" 2>/dev/null; then
+            git worktree add hist -B "$BR" "origin/$BR"
+          else
+            git worktree add --orphan -b "$BR" hist
+            (cd hist && mkdir -p data && printf '# 過去レースデータ（分析用）\n\nbackfill.py で取得。1日1場ごとのフォルダに 出走表・確定オッズ・払戻。\n' > README.md && git add -A && git commit -qm "分析用の過去データ" && git push -q origin "HEAD:$BR")
+          fi
 
       - name: 1か月ずつ取り込む (新しい月から)
         env:
           GH_TOKEN: ${{ github.token }}
           FROM: ${{ github.event.inputs.from }}
           TO: ${{ github.event.inputs.to }}
+          BR: ${{ github.event.inputs.branch || 'archive' }}
         run: |
           START=$(date +%s)
           save() {
@@ -47,7 +58,7 @@ jobs:
             if ! git diff --cached --quiet; then
               git commit -qm "過去データ取り込み $1"
               for i in 1 2 3 4; do
-                git pull -q --rebase origin hist && git push -q origin HEAD:hist && break
+                git pull -q --rebase origin "$BR" && git push -q origin "HEAD:$BR" && break
                 sleep $((i * 10))
               done
             fi
@@ -61,7 +72,7 @@ jobs:
             python3 backfill.py --out hist/data --from "$S" --to "$E" 2>&1 | grep -v "^\[" | tail -5 || true
             save "$S〜$E"
             if [ $(( $(date +%s) - START )) -gt 18000 ]; then
-              gh workflow run backfill.yml --ref main -R "$GITHUB_REPOSITORY" -f from="$FROM" -f to="$TO"
+              gh workflow run backfill.yml --ref main -R "$GITHUB_REPOSITORY" -f from="$FROM" -f to="$TO" -f branch="$BR"
               echo "時間切れ前に続きを起動しました"; exit 0
             fi
             M=$(date -d "$M -1 month" +%F)
