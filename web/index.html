@@ -249,13 +249,18 @@ async function drawReview() {
     if (rcache[path].result) rs.push(rcache[path]);
   }
   const bud = settings.budget || 1000;
-  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0 };
+  const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0 };
   const rows = rs.map((race) => {
     const out = M.predict(race, settings), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
     const e2 = out.exacta.slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
     const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
+    const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
+    const skip = !!(A.advise(out).lines.find((l) => l.k === "注意"));
+    T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
+    T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
+    if (!skip) { T.nk++; T.ck += 300; T.rk += e2 ? pay2 : 0; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
@@ -270,6 +275,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。見送り候補を除くと${T.nk}Rで回収${roi(T.rk, T.ck)}。</p>
     <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -302,7 +308,8 @@ async function loadRace() {
 function verdict(ad) {
   if (!ad) return "";
   if (ad.level === "混戦") return `<p class="verdict"><b>混戦</b>　過去の検証では回収率が低いレース。見送りも手。</p>`;
-  const l = ad.lines.find((x) => x.k === "注意") || ad.lines.find((x) => x.k === "穴");
+  if (ad.lines.find((x) => x.k === "注意")) return `<p class="verdict"><b>見送り候補</b>　本命が人気しすぎ。過去の検証では、こういうレースを買わないと2連単の回収率が約5ポイント上がりました。</p>`;
+  const l = ad.lines.find((x) => x.k === "穴");
   return l ? `<p class="verdict"><b>${esc(l.k)}</b>　${esc(l.t)}</p>` : "";
 }
 
