@@ -567,6 +567,8 @@ const setHH = () => document.documentElement.style.setProperty("--hh", document.
 setHH(); addEventListener("resize", setHH);
 loadIndex();
 setInterval(() => { if (!sample && document.visibilityState === "visible") loadIndex(); }, 60000);
+// アプリに戻ってきたらすぐ最新に (スマホの画面を消していた間は止まっているため)
+document.addEventListener("visibilitychange", () => { if (!sample && document.visibilityState === "visible") loadIndex(); });
 }
 </script>
 </body>
