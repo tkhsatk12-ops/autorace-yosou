@@ -53,5 +53,18 @@ c0 = len(calls); sys.argv = ["fetch.py", "--out", out, "--quick", "2"]; fetch.ma
 q = calls[c0:]
 assert [c for c in q if c[0].endswith("Odds")] == [("/race_info/Odds", 8), ("/race_info/Odds", 9)], q
 assert not any(c[0].endswith("Program") for c in q)
+# 発走5分前を過ぎたら、その時点のオッズを予想用に固定する
+import datetime as dt
+now = dt.datetime.now(fetch.JST); today = now.date().isoformat()
+def T(mins):
+    pt = now + dt.timedelta(minutes=mins)
+    hh = pt.hour + (24 if pt.date() > now.date() else 0)
+    return {"nowRaceNo": 3, "raceStartTime": f"{hh}:{pt.minute:02d}"}
+r = {"raceNo": 3, "odds": {"final": False, "tns": {"1": "2.0"}}}
+fetch.lock_check(T(10), today, r); assert "oddsLock" not in r and r["postTime"]
+fetch.lock_check(T(4), today, r); assert r["oddsLock"]["tns"] == {"1": "2.0"} and r["oddsLock"]["lockedAt"]
+r["odds"] = {"final": False, "tns": {"1": "3.0"}}
+fetch.lock_check(T(2), today, r); assert r["oddsLock"]["tns"] == {"1": "2.0"}   # 一度固定したら変えない
+r2 = {"raceNo": 4, "odds": {"final": False}}; fetch.lock_check(T(1), today, r2); assert "oddsLock" not in r2  # 今のレース以外は触らない
 print("1回目リクエスト", n1, "/ 2回目", n2)
 print("OK")

@@ -173,6 +173,35 @@ def update_odds(cl, t, date, race, upcoming):
                 p["trialRunTime"] = tt[p["carNo"]]
 
 
+LOCK_MIN = 5  # 発走の何分前で予想 (に使うオッズ) を固定するか
+
+
+def post_time(t, date):
+    """今のレース (nowRaceNo) の発走時刻。ミッドナイトの 24:05 のような表記にも対応"""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(t.get("raceStartTime") or ""))
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    base = dt.datetime.fromisoformat(date).replace(tzinfo=JST)
+    pt = base + dt.timedelta(hours=h, minutes=mi)
+    if pt < dt.datetime.now(JST) - dt.timedelta(hours=12):  # 日付をまたいだ 0:05 のような表記
+        pt += dt.timedelta(days=1)
+    return pt
+
+
+def lock_check(t, date, race):
+    """今のレースに発走時刻を記録し、発走 LOCK_MIN 分前を過ぎたらその時点のオッズを予想用に固定する"""
+    if race.get("raceNo") != t.get("nowRaceNo") or race.get("result"):
+        return
+    pt = post_time(t, date)
+    if pt is None:
+        return
+    race["postTime"] = pt.isoformat(timespec="minutes")
+    now = dt.datetime.now(JST)
+    if not race.get("oddsLock") and race.get("odds") and not race["odds"].get("final") and now >= pt - dt.timedelta(minutes=LOCK_MIN):
+        race["oddsLock"] = dict(race["odds"], lockedAt=now.isoformat(timespec="seconds"))
+
+
 def quick_odds(cl, out, ahead):
     """次の ahead レースのオッズだけを取り直す (1分おきの軽い更新。出走表・結果は通常の取得で)"""
     hold = cl.get("/race_info/XML/Hold/Today")
@@ -189,6 +218,7 @@ def quick_odds(cl, out, ahead):
                 break
             try:
                 update_odds(cl, t, date, race, True)
+                lock_check(t, date, race)
                 write_json(path, race)
                 n += 1
             except Exception as e:  # 1レースの失敗で止めない
@@ -239,13 +269,14 @@ def fetch_venue(cl, t, out):
                     "program": slim_program(res["body"]),
                     "odds": old.get("odds") if old else None,
                 }
-                for f in ("oddsPre", "oddsAt", "finalTried", "result"):  # 出走表の取り直しで消さない
+                for f in ("oddsPre", "oddsAt", "finalTried", "result", "oddsLock", "postTime"):  # 出走表の取り直しで消さない
                     if old and f in old:
                         race[f] = old[f]
         if race is None:
             break
         if want_odds:
             update_odds(cl, t, date, race, upcoming)
+        lock_check(t, date, race)
         race["grade"] = t.get("gradeName")
         if no in results:
             race["result"] = results[no]

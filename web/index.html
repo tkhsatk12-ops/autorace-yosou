@@ -146,6 +146,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
 /* 買う/見送り */
+.lockb{border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12px;line-height:1.5}
 .judge{display:flex;align-items:flex-start;gap:10px;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13px;line-height:1.55}
 .judge b{display:block;font-size:19px;line-height:1.2;margin-bottom:2px}
 .judge .ic{font-size:22px;line-height:1.1;width:26px;flex:none;text-align:center}
@@ -274,7 +275,7 @@ async function loadIndex() {
 async function loadJudges(v) {
   const up = v.races.filter((r) => !r.done && r.hasOdds);
   await Promise.all(up.map(async (r) => {
-    try { const rc = await getJSON(`${base}${v.date}/${v.placeKey}/${r.raceNo}.json`); jcache[`${v.date}/${v.placeKey}/${r.raceNo}`] = A.judge(M.predict(rc, settings)); } catch (e) {}
+    try { const rc = await getJSON(`${base}${v.date}/${v.placeKey}/${r.raceNo}.json`); jcache[`${v.date}/${v.placeKey}/${r.raceNo}`] = A.judge(predOf(rc)); } catch (e) {}
   }));
   if (cur.v === v.placeKey) drawRaces();
 }
@@ -293,7 +294,7 @@ async function drawReview() {
   const bud = settings.budget || 1000;
   const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0, ac: 0, ar: 0, ah: 0 };
   const rows = rs.map((race) => {
-    const out = M.predict(race, settings), h = hitOf(race.result);
+    const out = predOf(race), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
     const e2 = out.exacta.slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
@@ -321,7 +322,7 @@ async function drawReview() {
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
     <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
-    <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
+    <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。発走5分前に固定した予想で採点しています（固定する前のレースは確定オッズで計算し直した予想）。行をタップでそのレースへ。</p></details></section>`;
 }
 
 function nextRace(v) {
@@ -374,9 +375,16 @@ function valuePicks(list, n) {
   return list.filter((x) => x.odds >= 5 && x.odds < 20).slice(0, n);
 }
 
+// 発走5分前に固定したオッズがあれば、それで予想する (直前に予想が変わらないように。答え合わせも同じ予想で)
+function predOf(r) {
+  return M.predict(r.oddsLock ? Object.assign({}, r, { odds: r.oddsLock }) : r, settings);
+}
+const hm = (iso) => String(iso || "").slice(11, 16);
+
 function render() {
-  const out = M.predict(race, settings);
-  const od = race.odds;
+  const out = predOf(race);
+  const lock = race.oddsLock;
+  const od = lock || race.odds;
   const sit = M.SITUATION[race.situationCode] ?? "-";
   const trialDone = out.riders.some((r) => r.f.trial !== null);
   let h = "";
@@ -384,7 +392,7 @@ function render() {
 
   const ad = A.advise(out);
   h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>
-    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
+    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (lock ? "予想は" + esc(hm(lock.lockedAt)) + "のオッズで固定" : od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${race.postTime && !race.result ? "・発走" + esc(hm(race.postTime)) : ""}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
   const top = out.ranked.slice(0, 4);
@@ -400,9 +408,10 @@ function render() {
   const J = A.judge(out);
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
+  if (lock && !race.result) h += `<div class="lockb">🔒 発走5分前（${esc(hm(lock.lockedAt))}）で予想を固定しました。表示のオッズもその時点のものです。最終オッズは投票画面で確認してください。</div>`;
   h += `<div class="judge ${J.k}${J.prov ? " prov" : ""}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span><small>1着</small>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
-    <p class="note pk">%＝そのレースで1着になる確率（アプリの予想）。買い目の数字は今のオッズ。</p>
+    <p class="note pk">%＝そのレースで1着になる確率（アプリの予想）。買い目の数字は${race.oddsLock ? "固定した時点の" : "今の"}オッズ。</p>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
     ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}
