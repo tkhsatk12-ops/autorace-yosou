@@ -16,7 +16,7 @@
       trial: () => f.trial !== null ? `試走${f.trial.toFixed(2)}は${rankOf("trial", true) === 1 ? "メンバー最速" : "メンバー" + rankOf("trial", true) + "番手"}（ハンデ${r.handicap}m）` : "最近の競走タイムが上位",
       raceTime: () => `最近の${wetK}走路の競走タイム${f.raceAvg !== null ? f.raceAvg.toFixed(3) : ""}が優秀`,
       recent: () => `近況が良い（近5走 ${f.orders.split("·").slice(0, 5).join("-")}）`,
-      record: () => `2連対率${f.rate2 !== null ? f.rate2.toFixed(0) : "-"}%で地力上位（${r.rank}）`,
+      record: () => `2連対率（2着以内）${f.rate2 !== null ? f.rate2.toFixed(0) : "-"}%で地力上位（${r.rank}）`,
       start: () => `ST${f.st !== null ? f.st.toFixed(2) : "-"}とスタートが速い`,
       track: () => `${wetK}走路の2連対率${(out.wet ? f.wetRate : f.goodRate) ?? "-"}%で${wetK}が得意`,
       pos: () => r.handicap > Math.min(...out.riders.map((q) => q.handicap)) && !f.blockGap ? "スタート位置の前が空いている" : `内から${f.slot}番目の好位置`,
@@ -80,11 +80,11 @@
         .sort((a, b) => b.modelP / b.marketP - a.modelP / a.marketP)[0];
       if (ana) {
         const ar = reasons(ana, out);
-        lines.push({ k: "穴", t: `${who(ana)}。人気（勝率${pct(ana.marketP)}）より評価が高い（予想${pct(ana.modelP)}）。${ar.good[0] || ""}${ar.good[0] ? "。" : ""}` });
+        lines.push({ k: "穴", t: `${who(ana)}。1着の確率は人気だと${pct(ana.marketP)}だが、アプリの予想では${pct(ana.modelP)}と高い。${ar.good[0] || ""}${ar.good[0] ? "。" : ""}` });
       }
       const danger = R.filter((r) => r.marketP !== null && r.marketP - r.modelP >= 0.1)[0];
-      if (danger === fav) lines.push({ k: "注意", t: `本命の${who(fav)}は人気（${pct(fav.marketP)}）しすぎで、予想（${pct(fav.modelP)}）ほど信頼できない。頭固定の買い目はオッズ妙味が薄い。` });
-      else if (danger) lines.push({ k: "危険", t: `${who(danger)}は人気（${pct(danger.marketP)}）ほどの信頼度はない（予想${pct(danger.modelP)}）。` });
+      if (danger === fav) lines.push({ k: "注意", t: `本命の${who(fav)}は人気しすぎ。1着の確率は人気だと${pct(fav.marketP)}だが、アプリの予想では${pct(fav.modelP)}で、そこまで信頼できない。頭固定の買い目はオッズ妙味が薄い。` });
+      else if (danger) lines.push({ k: "危険", t: `${who(danger)}は人気ほどの信頼度はない。1着の確率は人気だと${pct(danger.marketP)}、アプリの予想では${pct(danger.modelP)}。` });
     }
 
     // 結論
@@ -95,7 +95,7 @@
     let concl;
     if (!out.hasMarket) concl = `${who(fav)}軸。2連単は ${ex3}。オッズ発表後に的中率を確認。`;
     else if (level === "混戦") concl = `混戦。過去の検証では混戦レースは回収率が低いので見送り推奨。買うなら2連単 ${ex3}。`;
-    else concl = `${who(fav)}軸。2連単 ${ex3}（3点で的中率${pct(ex3hit)}）。3連単なら ${tri}。` +
+    else concl = `${who(fav)}軸。2連単 ${ex3}（3点のどれかが当たる確率${pct(ex3hit)}）。3連単なら ${tri}。` +
       (overFav && sec && !out.exacta.slice(0, 3).some((x) => x.combo[0] === sec.carNo && x.combo[1] === fav.carNo) ? `本命は人気しすぎなので裏の ${sec.carNo}-${fav.carNo} も押さえ。` : "");
     lines.push({ k: "結論", t: concl });
     return { level, lines };
@@ -150,7 +150,7 @@
     const mfav = out.riders.slice().sort((x, y) => y.marketP - x.marketP)[0];
     const name = (r) => `${r.carNo}${r.name.split(" ")[0]}`;
     if (fav.marketP - fav.modelP >= 0.1)
-      return { k: "skip", label: "見送り推奨", short: "見送", why: `本命${name(fav)}が人気しすぎ（人気${Math.round(fav.marketP * 100)}%・予想${Math.round(fav.modelP * 100)}%）。妙味が薄く、過去の回収率は低め。` };
+      return { k: "skip", label: "見送り推奨", short: "見送", why: `本命${name(fav)}が人気しすぎ（1着の確率が人気だと${Math.round(fav.marketP * 100)}%、アプリの予想では${Math.round(fav.modelP * 100)}%）。妙味が薄く、過去の回収率は低め。` };
     if (fav.carNo === mfav.carNo)
       return { k: "buy", label: "狙い目", short: "狙い", why: `アプリと人気の本命が${name(fav)}で一致し、人気しすぎでもない。過去このタイプが一番回収率が高かったレース。` };
     return { k: "either", label: "どちらでも", short: "△", why: `アプリの本命${name(fav)}と人気の本命${name(mfav)}が違う。成績はばらつくので、買うなら少額で。` };

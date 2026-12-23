@@ -76,6 +76,7 @@ h3{margin:0 0 10px;font-size:15px}
 
 /* 一覧 */
 .list{width:100%;border-collapse:collapse}
+.mk span small{font-size:10px;color:var(--mute);margin-right:1px;font-weight:400}.note.pk{margin:4px 0 0;font-size:11px}
 .list th{white-space:nowrap;font-size:11.5px;color:var(--mute);font-weight:500;text-align:right;padding:0 4px 6px}
 .list td{padding:9px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
 .list th:nth-child(-n+3),.list td:nth-child(-n+3){text-align:left}
@@ -302,13 +303,13 @@ async function drawReview() {
   });
   const roi = (r, c) => (c ? Math.round((r / c) * 100) + "%" : "-");
   const net = T.rs - T.cs;
-  $("review").innerHTML = `<section><details ${view.rvOpen ? "open" : ""} id="rvd"><summary>今日の答え合わせ <small style="font-weight:400;color:var(--mute)">${esc(trim(v.placeName))} ${T.n}R・2連単 ${T.h2}的中 回収${roi(T.r2, T.c2)}</small></summary>
+  $("review").innerHTML = `<section><details ${view.rvOpen ? "open" : ""} id="rvd"><summary>今日の答え合わせ <small style="font-weight:400;color:var(--mute)">${esc(trim(v.placeName))} ${T.n}R・2連単 ${T.h2}R的中・回収率${roi(T.r2, T.c2)}</small></summary>
     <table class="rv"><thead><tr><th>R</th><th>結果</th><th>本命</th><th>2連単<br>3点</th><th>3連単<br>5点</th><th>負けない<br>${view.sb === "rtw" ? "2連単" : "3連単"}${bud.toLocaleString()}円</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
-    <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}的中</b>回収${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}的中</b>回収${roi(T.r3, T.c3)}</div>
+    <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収${roi(T.ar, T.ac)}。</p>
-    <p class="note">結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
+    <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。終わったレースは確定オッズで計算し直した予想なので、締切前の表示と少し違うことがあります。行をタップでそのレースへ。</p></details></section>`;
 }
 
 function nextRace(v) {
@@ -379,7 +380,7 @@ function render() {
   const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
   const ana = A.longshots(out, 3);
   const H = hitOf(race.result);
-  const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(x.odds, 1) + "倍" : pct(x.p, 0) + "%"}</small></span>`;
+  const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(x.odds, 1) + "倍" : "当たる" + pct(x.p, 0) + "%"}</small></span>`;
   const R = race.result;
   const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
     ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
@@ -388,7 +389,8 @@ function render() {
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
   h += `<div class="judge ${J.k}${J.prov ? " prov" : ""}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
-  h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
+  h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span><small>1着</small>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
+    <p class="note pk">%＝そのレースで1着になる確率（アプリの予想）。買い目の数字は今のオッズ。</p>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
     <dt>3連単</dt><dd>${tri.map((x) => bt(x)).join("")}</dd>
     ${val.length ? `<dt>中穴</dt><dd>${val.map((x) => bt(x, "ev")).join("")}</dd>` : ""}
@@ -409,7 +411,7 @@ function render() {
   };
   const bTrial = best("trial", true), bSt = best("st", true);
   const maxP = out.ranked[0].winP;
-  h += `<section><table class="list"><thead><tr><th></th><th></th><th>選手</th><th>ハンデ</th><th>試走</th><th>ST</th><th>勝率</th></tr></thead><tbody>`;
+  h += `<section><table class="list"><thead><tr><th></th><th></th><th>選手</th><th>ハンデ</th><th>試走</th><th>ST</th><th>1着確率</th></tr></thead><tbody>`;
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
@@ -419,9 +421,9 @@ function render() {
       <td class="w"><b>${pct(r.winP, 0)}</b>%<span><i style="width:${(r.winP / maxP) * 100}%"></i></span></td></tr>`;
     if (open) {
       row += `<tr class="d"><td colspan="7"><div class="dt">
-        <div>予想タイム<b>${fx(f.predPer100, 3)}</b></div><div>2連対率<b>${fx(f.rate2, 1)}%</b></div>
-        <div>単勝<b>${r.tnsOdds ? fx(r.tnsOdds, 1) : "-"}</b></div><div>人気の勝率<b>${r.marketP !== null ? pct(r.marketP, 0) + "%" : "-"}</b></div></div>
-        <div class="dt"><div>良 2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿 2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
+        <div>予想タイム<b>${fx(f.predPer100, 3)}</b></div><div>2連対率（2着以内に入った割合）<b>${fx(f.rate2, 1)}%</b></div>
+        <div>単勝<b>${r.tnsOdds ? fx(r.tnsOdds, 1) : "-"}</b></div><div>人気から見た1着確率<b>${r.marketP !== null ? pct(r.marketP, 0) + "%" : "-"}</b></div></div>
+        <div class="dt"><div>良走路の2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿走路の2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
         <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>スタート位置<b>${r.handicap}m・内から${f.slot}番目${f.blockGap ? `・${f.blocker}番の真後ろ（${f.blockGap}m前）` : r.x.free ? "・前が空いている" : ""}${f.stFront !== null && f.stFront !== undefined ? `　STは前より${f.stFront >= 0 ? "速い" : "遅い"}（${f.stFront >= 0 ? "+" : ""}${f.stFront.toFixed(2)}）` : ""}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
@@ -432,7 +434,7 @@ function render() {
     }
     return row;
   }).join("");
-  h += `</tbody></table><p class="note">行をタップで詳細。オレンジ文字はメンバー最速。</p></section>`;
+  h += `</tbody></table><p class="note">1着確率＝このレースで1着になる確率（アプリの予想・全員で100%）。行をタップで詳細。オレンジ文字はメンバー最速。</p></section>`;
 
   const pL = h; h = "";
 
@@ -444,8 +446,8 @@ function render() {
   let cum = 0;
   h += `<section><div class="bar">
       <div class="seg"><button data-b="rtw" aria-pressed="${view.bet === "rtw"}">2連単</button><button data-b="rt3" aria-pressed="${view.bet === "rt3"}">3連単</button></div>
-      <div class="seg"><button data-s="m" aria-pressed="${!byP}">推奨順</button><button data-s="p" aria-pressed="${byP}">的中率順</button></div></div>
-    <table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>妙味</th><th>累計</th></tr></thead><tbody>`;
+      <div class="seg"><button data-s="m" aria-pressed="${!byP}">推奨順</button><button data-s="p" aria-pressed="${byP}">確率順</button></div></div>
+    <table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>妙味</th><th>上から<br>買うと</th></tr></thead><tbody>`;
   h += rows.map((x, i) => {
     cum += x.p;
     return `<tr class="${i === nPts ? "cut" : ""} ${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds && out.hasMarket ? fx(x.odds, 1) : "-"}</td>
@@ -454,8 +456,8 @@ function render() {
   const buy = rows.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
-  h += `</tbody></table><div class="sum"><span>${buy.length}点で的中率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>理論回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
-    <p class="note">妙味の緑 = 人気より評価が高い組。点線より下は点数外。</p></section>`;
+  h += `</tbody></table><div class="sum"><span>${buy.length}点のどれかが当たる確率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>期待回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
+    <p class="note">当たる確率＝その組がそのまま決まる確率（アプリの予想）。上から買うと＝その行まで全部買ったとき、どれかが当たる確率。妙味＝アプリの確率÷人気の確率（1より大きい緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
 
   const pB = cheapSection(out, J) + h + anaSection(ana); h = "";
 
@@ -479,7 +481,7 @@ function render() {
 function anaSection(ana) {
   if (!ana.length) return "";
   const H = hitOf(race.result);
-  return `<section><h3>大穴枠<small>お楽しみ・少額で</small></h3><table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>的中率</th></tr></thead><tbody>${ana.map((x) =>
+  return `<section><h3>大穴枠<small>お楽しみ・少額で</small></h3><table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>当たる確率</th></tr></thead><tbody>${ana.map((x) =>
     `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(x.odds, 1)}</td><td class="n">${pct(x.p, 2)}%</td></tr>`).join("")}</tbody></table>
     <p class="note">3連単100〜300倍の中から、アプリの予想順に3点。過去の回収率は82〜89%で、当たるのは約55レースに1回。得をする買い方ではないので、遊びの範囲で。</p></section>`;
 }
@@ -491,9 +493,9 @@ function cheapSection(out, J) {
   if (!out.hasMarket) return h + `<p class="note">オッズが固まると表示します。</p></section>`;
   if (!list.length) return h + `<p class="note">このレースには該当する組がありません。</p></section>`;
   const H = hitOf(race.result);
-  h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>的中率</th></tr></thead><tbody>${list.map((x) =>
+  h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
     `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(x.odds, 1)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
-    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。過去1,750レースの確定オッズで回収率97%、狙い目レースに限ると100%でした${J.k === "buy" ? "（このレースは狙い目）" : ""}。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。過去1,750レースの確定オッズで回収率97%、狙い目レースに限ると100%でした${J.k === "buy" ? "（このレースは狙い目）" : ""}。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
   return h;
 }
 
@@ -504,13 +506,13 @@ function safeSection(out) {
   h += `<div class="bud">${BUDGETS.map((b) => `<button data-bud="${b}" aria-pressed="${b === bud}">${b.toLocaleString()}円</button>`).join("")}
     <input id="budget" type="number" inputmode="numeric" min="100" step="100" value="${bud}" aria-label="予算（円）"></div>
     <div class="bar"><div class="seg"><button data-sb="rtw" aria-pressed="${view.sb === "rtw"}">2連単</button><button data-sb="rt3" aria-pressed="${view.sb === "rt3"}">3連単</button></div>
-    <div class="seg"><button data-sm="p" aria-pressed="${view.sm === "p"}">的中率重視</button><button data-sm="ev" aria-pressed="${view.sm === "ev"}">回収重視</button></div></div>`;
+    <div class="seg"><button data-sm="p" aria-pressed="${view.sm === "p"}">当たりやすさ重視</button><button data-sm="ev" aria-pressed="${view.sm === "ev"}">回収重視</button></div></div>`;
   const s = A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, view.sm, 1.1);
   if (!s) return h + `<p class="note">この予算・条件では、どれが当たってもプラスになる組み合わせが作れません。予算を増やすか、見送りがおすすめです。</p></section>`;
   const H = hitOf(race.result), sh = race.result ? s.bets.find((b) => isHit(b, H)) : null;
-  h += `<table class="bets"><thead><tr><th>組番</th><th>的中率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
+  h += `<table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
     `<tr class="${sh === b ? "hit" : ""}"><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(b.odds, 1)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n">${b.payout.toLocaleString()}</td></tr>`).join("")}</tbody></table>
-    <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>的中率<b>${pct(s.hitP, 0)}%</b></div>
+    <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>どれかが当たる確率<b>${pct(s.hitP, 0)}%</b></div>
     ${race.result ? `<div>結果<b class="${sh ? "plus" : "minus"}">${sh ? "+" + (sh.payout - s.total).toLocaleString() : "−" + s.total.toLocaleString()}円</b></div>`
       : `<div>当たれば最低<b class="plus">+${(s.minPayout - s.total).toLocaleString()}円</b></div>`}</div>
     <p class="note">どれが当たっても投資の1.1倍以上戻る配分。外れる確率${pct(1 - s.hitP, 0)}%。オッズは締切まで動きます。</p></section>`;
