@@ -19,12 +19,14 @@
       record: () => `2連対率（2着以内）${f.rate2 !== null ? f.rate2.toFixed(0) : "-"}%で地力上位（${r.rank}）`,
       start: () => `ST${f.st !== null ? f.st.toFixed(2) : "-"}とスタートが速い`,
       track: () => `${wetK}走路の2連対率${(out.wet ? f.wetRate : f.goodRate) ?? "-"}%で${wetK}が得意`,
+      char: () => `公式評価でスタート力${r.x.pSt ?? "-"}・追い上げ力${r.x.pCatch ?? "-"}（5段階）`,
       pos: () => r.handicap > Math.min(...out.riders.map((q) => q.handicap)) && !f.blockGap ? "スタート位置の前が空いている" : `内から${f.slot}番目の好位置`,
     };
     const weak = {
       trial: "試走タイムは物足りない", raceTime: "競走タイムは見劣る", recent: "近況はいまひとつ",
       record: "地力は見劣る", start: "スタートが遅め", track: `${wetK}走路は苦手`,
-      pos: f.blockGap ? `スタート位置が${f.blocker}番の真後ろ` : "スタート位置が不利",
+      pos: f.blockGap ? `スタート位置が${f.blocker}番の真後ろ${f.course === "アウト" && f.blockerCourse === "イン" ? "（アウト走法で前はイン走法）" : ""}` : "スタート位置が不利",
+      char: "公式評価のスタート力・追い上げ力が低め",
     };
     const zs = Object.entries(r.z).filter(([k]) => (out.settings.w[k] || 0) > 0).sort((a, b) => b[1] - a[1]);
     const good = zs.filter(([k, z]) => z >= 0.4 && txt[k]).slice(0, 2).map(([k]) => txt[k]());

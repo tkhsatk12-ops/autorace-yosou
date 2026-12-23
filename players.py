@@ -19,7 +19,8 @@ def main():
     a = ap.parse_args()
     old = {}
     if os.path.exists(a.out):
-        m = re.search(r"=\s*(\{.*\});?\s*$", open(a.out, encoding="utf-8").read(), re.S)
+        m = re.search(r"const P = (\{.*?\});\n", open(a.out, encoding="utf-8").read(), re.S) or \
+            re.search(r"=\s*(\{.*\});?\s*$", open(a.out, encoding="utf-8").read(), re.S)
         if m:
             old = json.loads(m.group(1))
     codes = set()
@@ -49,7 +50,9 @@ def main():
             print("失敗", c, e, file=sys.stderr)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("// 選手の特徴 (公式プロフィール): course=走法 st=スタート力 alone=独走力 catch=追い上げ力 wet=湿走路 (1〜5)\n")
-        f.write("window.YOSOU_PLAYERS = " + json.dumps(old, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + ";\n")
+        f.write("(function (root) {\n  const P = " + json.dumps(old, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + ";\n"
+                "  if (typeof module !== \"undefined\" && module.exports) module.exports = P;\n  else root.YOSOU_PLAYERS = P;\n"
+                "})(typeof window !== \"undefined\" ? window : globalThis);\n")
     print("保存", len(old), file=sys.stderr)
 
 

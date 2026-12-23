@@ -13,7 +13,7 @@ const { loadRaces } = require("./backtest.js");
 
 const CANDS = ["trial", "hc", "pred", "trialUp", "raceT", "best90", "recent", "r2_10", "r3_10",
   "r1", "r2", "r3", "cond", "apt", "st", "rank", "dev", "mark", "age", "win90",
-  "blk10", "blk20", "slot", "stFront", "nLine", "free"];
+  "blk10", "blk20", "slot", "stFront", "nLine", "free", "outBehindIn", "pSt", "pCatch", "pWet", "catchBlk"];
 
 function prep(races) {
   const out = [];
@@ -21,7 +21,7 @@ function prep(races) {
     if (!r.result.rt3.length) continue;
     const wet = M.isWet(r.situationCode);
     const players = r.program.players.filter((p) => !p.absent);
-    const rows = M.addStructure(players, players.map((p) => M.features(p, r.program, wet, 3100)));
+    const rows = M.addStructure(players, players.map((p) => M.features(p, r.program, wet, 3100)), wet);
     const Z = M.standardize(rows, CANDS);
     const mlp = M.marketLogP(players, r.odds);
     Z.forEach((z, i) => (z.mkt = mlp ? mlp[i] : null));

@@ -4,13 +4,16 @@
   "use strict";
 
   const COEF = (typeof module !== "undefined" && module.exports) ? require("./coef.js") : root.YOSOU_COEF;
+  // 選手の特徴 (公式プロフィール: 走法・スタート力・追い上げ力・湿走路)。無くても動く
+  let PLAYERS = {};
+  try { PLAYERS = ((typeof module !== "undefined" && module.exports) ? require("./players.js") : root.YOSOU_PLAYERS) || {}; } catch (e) { PLAYERS = {}; }
   const WET_CODES = [1, 5]; // 1:湿走路 5:斑走路
   const SITUATION = { 0: "良", 1: "湿", 2: "風", 3: "オイル", 4: "荒", 5: "斑" };
 
   // 画面のスライダー (%)。100 = 学習した値そのまま
   const DEFAULT_SETTINGS = {
     minEdge: 1.3,    // 妙味の目安 (モデル÷大勢)
-    w: { trial: 100, raceTime: 100, recent: 100, record: 100, start: 100, track: 100, pos: 100 },
+    w: { trial: 100, raceTime: 100, recent: 100, record: 100, start: 100, track: 100, pos: 100, char: 100 },
     marketMix: 100,  // オッズ(人気)の効き 0-200%
     sharpness: 100,  // 力差の反映 50-200%
     points2: 6,
@@ -26,7 +29,8 @@
     { key: "record", label: "成績", feats: ["r1", "r2", "r3", "rank", "win90", "dev", "age", "mark"], desc: "通算の勝率・連対率、ランク、公式の印など" },
     { key: "start", label: "ST", feats: ["st"], desc: "平均スタートタイミング" },
     { key: "track", label: "適性", feats: ["apt", "cond"], desc: "今日の走路状態（良 / 湿・斑）が得意か" },
-    { key: "pos", label: "位置", feats: ["blk10", "blk20", "slot", "stFront", "nLine", "free"], desc: "ハンデ構成とスタート位置（前の選手とコースが被るか、そのときSTで前に出られるか）" },
+    { key: "pos", label: "位置", feats: ["blk10", "blk20", "slot", "stFront", "nLine", "free", "outBehindIn"], desc: "ハンデ構成とスタート位置（前の選手とコースが被るか、そのときSTで前に出られるか、アウト走法でイン走法の真後ろか）" },
+    { key: "char", label: "特徴", feats: ["pSt", "pCatch", "pWet", "catchBlk"], desc: "公式プロフィールの選手の特徴（スタート力・追い上げ力・湿走路の5段階）" },
   ];
   const GROUP = {};
   FACTORS.forEach((g) => g.feats.forEach((f) => (GROUP[f] = g.key)));
@@ -109,7 +113,8 @@
 
   // ハンデ構成からスタート位置を出す。
   // 同じハンデの選手は車番の小さい順に内から並ぶので、10m前の列に同じ位置(内からk番目)の選手がいると真後ろになり出にくい。
-  function addStructure(players, rows) {
+  function addStructure(players, rows, wet) {
+    const ch = players.map((p) => PLAYERS[String(p.playerCode)] || {});
     const lines = {};
     players.forEach((p, i) => { const h = p.handicap || 0; (lines[h] = lines[h] || []).push(i); });
     Object.values(lines).forEach((l) => l.sort((a, b) => players[a].carNo - players[b].carNo));
@@ -127,6 +132,14 @@
       x.nLine = -line.length;
       x.free = ahead === 0 ? 0 : front === null && front20 === null ? 1 : 0;   // 前に選手がいるが、コースは空いている
       x.stFront = front !== null && stOf(i) !== null && stOf(front) !== null ? stOf(front) - stOf(i) : null;  // 真後ろの選手よりSTが速いほど+
+      // 選手の特徴。前の選手 = 10m前 (いなければ20m前) の同じ並び位置
+      const c = ch[i], bi = front !== null ? front : front20, bc = bi !== null ? ch[bi] : null;
+      x.pSt = c.st ?? null;
+      x.pCatch = c.catch ?? null;
+      x.pWet = wet ? (c.wet ?? null) : null;
+      x.catchBlk = c.catch != null ? c.catch * (bi !== null ? 1 : 0) : null;          // 前が詰まっているときの追い上げ力
+      x.outBehindIn = bi !== null && c.course === "アウト" && bc.course === "イン" ? 1 : 0; // アウト走法がイン走法の真後ろ
+      f.course = c.course || null; f.blockerCourse = bc ? bc.course || null : null;
       f.slot = k + 1; f.lineN = line.length;
       f.blocker = front !== null ? players[front].carNo : front20 !== null ? players[front20].carNo : null;
       f.blockGap = front !== null ? 10 : front20 !== null ? 20 : null;
@@ -179,7 +192,7 @@
     const wet = isWet(race.situationCode);
     const distance = race.distance || 3100;
     const players = prog.players.filter((p) => !p.absent);
-    const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)));
+    const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)), wet);
     const mlp = marketLogP(players, race.odds);
     const C = mlp ? COEF.withMkt : COEF.noMkt;
     const keys = Object.keys(C.beta);
