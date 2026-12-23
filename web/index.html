@@ -153,6 +153,8 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 b{display:block;font:700 19px "Inter Tight";color:var(--ink)}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .bets td.minus{color:#d6453d;font-weight:700}
+.bets tr.pickr td{font-weight:700}.bets td .jb{display:inline-block;margin-left:6px;vertical-align:middle}
+.gnote{margin:8px 0 0;font-size:13px;color:#c77700;font-weight:600}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
 /* 買う/見送り */
 .lockb{border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12px;line-height:1.5}
@@ -289,7 +291,7 @@ async function loadIndex() {
 async function loadJudges(v) {
   const up = v.races.filter((r) => !r.done && r.hasOdds);
   await Promise.all(up.map(async (r) => {
-    try { const rc = await getJSON(`${base}${v.date}/${v.placeKey}/${r.raceNo}.json`); jcache[`${v.date}/${v.placeKey}/${r.raceNo}`] = A.judge(predOf(rc)); } catch (e) {}
+    try { const rc = await getJSON(`${base}${v.date}/${v.placeKey}/${r.raceNo}.json`); jcache[`${v.date}/${v.placeKey}/${r.raceNo}`] = A.judge(predOf(rc), rc.grade); } catch (e) {}
   }));
   if (cur.v === v.placeKey) drawRaces();
 }
@@ -314,12 +316,12 @@ async function drawReview() {
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
     const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
-    const jd = A.judge(out), skip = jd.k !== "buy";
+    const jd = A.judge(out, race.grade), skip = jd.k !== "buy";
     T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
     T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
-    if (!skip) { T.nk++; T.ck += 300; T.rk += e2 ? pay2 : 0; }
+    if (!skip) { T.nk++; T.ck += jd.picks.length * 100; T.rk += jd.picks.some((x) => isHit(x, h)) ? pay2 : 0; }
     { const an = A.longshots(out, 3); T.ac += an.length * 100; T.ar += an.some((x) => isHit(x, h)) ? pay3 : 0; T.ah += an.some((x) => isHit(x, h)) ? 1 : 0; }
-    if (!skip) { const ce = A.cheapExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
+    { const ce = A.cheapExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
@@ -335,7 +337,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。狙い目レースの<b>割安2連単</b>（検証中）は${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目の組だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。割安2連単を全部買うと${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
     <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。発走5分前に固定した予想で採点しています（固定する前のレースは確定オッズで計算し直した予想）。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -438,7 +440,7 @@ function render() {
   const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
     ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
     ${R.rt3[0] ? `<span>3連単 <b>${R.rt3[0][3].toLocaleString()}円</b>${R.rt3[0][4] ? "（" + R.rt3[0][4] + "人気）" : ""}</span>` : ""}</div>` : "";
-  const J = A.judge(out);
+  const J = A.judge(out, race.grade);
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
   if (lock && !race.result) h += `<div class="lockb">🔒 発走5分前（${esc(hm(lock.lockedAt))}）で予想（印・買い目・判定・負けないの金額）を固定しました。オッズと払戻は最新で、固定時から1割以上動いた組は↑↓が付きます。</div>`;
@@ -542,13 +544,14 @@ function anaSection(ana) {
 // 割安2連単 (検証中)
 function cheapSection(out, J) {
   const list = A.cheapExacta(out);
-  let h = `<section><h3>割安2連単<small>検証中</small></h3>`;
+  let h = `<section><h3>割安2連単</h3>`;
   if (!out.hasMarket) return h + `<p class="note">オッズが固まると表示します。</p></section>`;
   if (!list.length) return h + `<p class="note">このレースには該当する組がありません。</p></section>`;
   const H = hitOf(race.result);
   h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
-    `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
-    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。過去1,750レースの確定オッズで回収率97%、狙い目レースに限ると100%でした${J.k === "buy" ? "（このレースは狙い目）" : ""}。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+    `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${x.ratio >= 1.5 ? "pickr" : ""}"><td>${combo(x.combo)}${x.ratio >= 1.5 ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
+    ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは割安2連単の効きが落ちます（割安度1.5以上でも過去の回収率約88%、普通開催は約109%）。</p>` : ""}
+    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、割安度1.5以上（狙い）の組は回収率106%、1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
   return h;
 }
 

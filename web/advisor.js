@@ -137,30 +137,37 @@
     return best;
   }
 
-  // 買うか見送るか (11/20〜の学習に使っていない667レースで検証。2連単3点の回収率: 狙い目 83%/93%、見送り 70%/79%)
-  function judge(out) {
-    const j = judgeCore(out);
-    // 試走前は予想が大きく変わるので仮の判定 (試走タイムが入ってから確定)
+  // 買うか見送るか: 割安2連単の強さで決める
+  // 2020〜2026年 48,853レース (前2年で学習→その年を予想、確定オッズ) で検証:
+  //   割安度1.5以上の組だけ買う → 11,475R 15,874点 回収106.5% (90%範囲 100〜114%、年別 82〜137%)
+  //   割安度1.3〜1.5 → 約98%、1.1〜1.3 → 約83%、アプリ上位3点 → 70%。旧判定(本命一致)は狙い目・見送りとも70%で差なし。
+  //   グレードレース(GII以上)では1.5以上でも約88%。
+  const PICK = 1.5, EVEN = 1.3;
+  const GRADE = (g) => !!g && g !== "普通開催";
+  function judge(out, grade) {
+    const j = judgeCore(out, grade);
+    // 試走前はオッズが薄く大きく動くので仮の判定 (試走タイムが入ってから確定)
     if (j.k !== "wait" && !out.riders.some((r) => r.f.trial !== null)) {
       j.prov = true; j.label += "（仮）"; j.why += "試走前の仮の判定で、試走タイムが出ると変わることがあります。";
     }
     return j;
   }
-  function judgeCore(out) {
-    if (!out.hasMarket) return { k: "wait", label: "判定待ち", short: "", why: "オッズが固まると判定します。" };
-    const fav = out.ranked[0];
-    const mfav = out.riders.slice().sort((x, y) => y.marketP - x.marketP)[0];
-    const name = (r) => `${r.carNo}${r.name.split(" ")[0]}`;
-    if (fav.marketP - fav.modelP >= 0.1)
-      return { k: "skip", label: "見送り推奨", short: "見送", why: `本命${name(fav)}が人気しすぎ（1着の確率が人気だと${Math.round(fav.marketP * 100)}%、アプリの予想では${Math.round(fav.modelP * 100)}%）。妙味が薄く、過去の回収率は低め。` };
-    if (fav.carNo === mfav.carNo)
-      return { k: "buy", label: "狙い目", short: "狙い", why: `アプリと人気の本命が${name(fav)}で一致し、人気しすぎでもない。過去このタイプが一番回収率が高かったレース。` };
-    return { k: "either", label: "どちらでも", short: "△", why: `アプリの本命${name(fav)}と人気の本命${name(mfav)}が違う。成績はばらつくので、買うなら少額で。` };
+  function judgeCore(out, grade) {
+    const wait = { k: "wait", label: "判定待ち", short: "", picks: [], why: "オッズが出そろうと判定します。" };
+    if (!out.hasMarket) return wait;
+    const ex = out.exacta.filter((x) => x.odds);
+    if (ex.length < out.exacta.length * 0.8) return wait;
+    const ce = cheapExacta(out), picks = ce.filter((x) => x.ratio >= PICK);
+    const top = ce.length ? ce[0].ratio : 0;
+    const gnote = GRADE(grade) ? "ただしグレードレースでは効きが落ちます（過去約88%）。" : "";
+    const fmt = (x) => `${x.combo.join("-")}（${x.odds.toFixed(1)}倍）`;
+    if (picks.length)
+      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。割安度1.5以上の組は、過去約1.1万レースで回収率106%（年によって82〜137%、当たるのは15回に1回ほど）。${gnote}` };
+    if (top >= EVEN)
+      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組はあるが弱め（割安度${top.toFixed(2)}）。過去の回収率は約98%でほぼトントン。買うなら少額で。` };
+    return { k: "skip", label: "見送り推奨", short: "見送", picks: [], why: `割安な組がない（または弱い）。こういうレースはどの買い方でも過去の回収率が70〜85%。` };
   }
 
-  // 割安2連単 (検証中): 同じ1-2着の3連単を足した確率が、2連単の確率より1.1倍以上高い組 (50倍未満)。
-  // 2連単が3連単に比べて売れ残っている = 2連単の方が払戻が多めになっている組。
-  // 前期1089R/後期661Rの確定オッズで 回収97% (狙い目レースに限ると100%)。締切前オッズでは未検証。
   function cheapExacta(out, oddsKey) {
     const ex = out.exacta.filter((x) => x.odds), tr = out.trifecta.filter((x) => x.odds);
     if (!out.hasMarket || ex.length < out.exacta.length * 0.8 || tr.length < out.trifecta.length * 0.8) return [];
