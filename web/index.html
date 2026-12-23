@@ -338,6 +338,7 @@ async function drawReview() {
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
     <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目の組だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。割安2連単を全部買うと${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
+    <p class="note">狙い目の組は当たるのが15回に1回ほどなので、過去も100%を超えたのは<b>4日に1日</b>ほど（週・月単位でも約半分）。長く続けたときに上回る買い方です。</p>
     <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。発走5分前に固定した予想で採点しています（固定する前のレースは確定オッズで計算し直した予想）。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -549,9 +550,9 @@ function cheapSection(out, J) {
   if (!list.length) return h + `<p class="note">このレースには該当する組がありません。</p></section>`;
   const H = hitOf(race.result);
   h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
-    `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${x.ratio >= 1.5 ? "pickr" : ""}"><td>${combo(x.combo)}${x.ratio >= 1.5 ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
-    ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは割安2連単の効きが落ちます（割安度1.5以上でも過去の回収率約88%、普通開催は約109%）。</p>` : ""}
-    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、割安度1.5以上（狙い）の組は回収率106%、1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+    `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${J.picks.includes(x) || J.picks.some((y) => y.combo.join() === x.combo.join()) ? "pickr" : ""}"><td>${combo(x.combo)}${J.picks.some((y) => y.combo.join() === x.combo.join()) ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
+    ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは割安2連単の効きが落ちるので、狙い目にしていません（割安度1.5以上でも過去の回収率約88%）。</p>` : ""}
+    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、割安度1.5以上・10〜20倍以外・普通開催の組（狙い）は回収率113%。10〜20倍の組は割安度が高くても約94%、割安度1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
   return h;
 }
 

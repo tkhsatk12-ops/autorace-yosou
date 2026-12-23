@@ -142,7 +142,11 @@
   //   割安度1.5以上の組だけ買う → 11,475R 15,874点 回収106.5% (90%範囲 100〜114%、年別 82〜137%)
   //   割安度1.3〜1.5 → 約98%、1.1〜1.3 → 約83%、アプリ上位3点 → 70%。旧判定(本命一致)は狙い目・見送りとも70%で差なし。
   //   グレードレース(GII以上)では1.5以上でも約88%。
+  // 12/24 PDCA: 10〜20倍の組は 20-23年 95% / 24-26年 93% と両期間で効かないので除外、グレードレースは狙い目にしない。
+  //   → 割安度1.5以上・10〜20倍除く・普通開催: 20-23年 110% / 24-26年 115%、全体113% (90%範囲 104〜122%)、年別 82〜133%。
+  //   日ごとに100%を超えるのは約4日に1日 (週・月でも約半分)。長く続けたときの成績で判断すること。
   const PICK = 1.5, EVEN = 1.3;
+  const isPick = (x) => x.ratio >= PICK && !(x.odds >= 10 && x.odds < 20);
   const GRADE = (g) => !!g && g !== "普通開催";
   function judge(out, grade) {
     const j = judgeCore(out, grade);
@@ -157,12 +161,13 @@
     if (!out.hasMarket) return wait;
     const ex = out.exacta.filter((x) => x.odds);
     if (ex.length < out.exacta.length * 0.8) return wait;
-    const ce = cheapExacta(out), picks = ce.filter((x) => x.ratio >= PICK);
+    const ce = cheapExacta(out), picks = ce.filter(isPick);
     const top = ce.length ? ce[0].ratio : 0;
-    const gnote = GRADE(grade) ? "ただしグレードレースでは効きが落ちます（過去約88%）。" : "";
     const fmt = (x) => `${x.combo.join("-")}（${x.odds.toFixed(1)}倍）`;
+    if (picks.length && GRADE(grade))
+      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組（${picks.map(fmt).join("、")}）はあるが、グレードレースでは効きが落ちる（過去約88%）。買うなら少額で。` };
     if (picks.length)
-      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。割安度1.5以上の組は、過去約1.1万レースで回収率106%（年によって82〜137%、当たるのは15回に1回ほど）。${gnote}` };
+      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。この条件の組は、2020〜2026年の約1万点で回収率113%（年によって82〜133%）。当たるのは15回に1回ほどで、1日単位では100%を下回る日のほうが多い。` };
     if (top >= EVEN)
       return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組はあるが弱め（割安度${top.toFixed(2)}）。過去の回収率は約98%でほぼトントン。買うなら少額で。` };
     return { k: "skip", label: "見送り推奨", short: "見送", picks: [], why: `割安な組がない（または弱い）。こういうレースはどの買い方でも過去の回収率が70〜85%。` };
