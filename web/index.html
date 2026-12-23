@@ -173,6 +173,11 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .verdict{margin:12px 0 0;font-size:13.5px;line-height:1.6;color:#d9d9d9;border-top:1px solid #33363b;padding-top:10px}
 .verdict b{color:#fff}
 .rh .lv{margin-left:auto}
+.post{margin-left:auto;display:flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.post span{font-size:13px;color:var(--mute)}
+.post b{font:700 24px/1 "Inter Tight","Noto Sans JP"}
+.post small{font-size:14px;font-weight:700;color:var(--acc)}
+.post.soon{background:var(--acc);border-color:var(--acc)}.post.soon span,.post.soon b,.post.soon small{color:#fff}
 #review section{padding:10px 14px}
 #settings[hidden]{display:none}
 /* 結果・答え合わせ */
@@ -324,7 +329,7 @@ async function drawReview() {
   });
   const roi = (r, c) => (c ? Math.round((r / c) * 100) + "%" : "-");
   const net = T.rs - T.cs;
-  $("review").innerHTML = `<section><details ${view.rvOpen ? "open" : ""} id="rvd"><summary>今日の答え合わせ <small style="font-weight:400;color:var(--mute)">${esc(trim(v.placeName))} ${T.n}R・2連単 ${T.h2}R的中・回収率${roi(T.r2, T.c2)}</small></summary>
+  $("review").innerHTML = `<section><details ${view.rvOpen ? "open" : ""} id="rvd"><summary><span style="white-space:nowrap;margin-right:8px">今日の答え合わせ</span> <small style="font-weight:400;color:var(--mute)">${esc(trim(v.placeName))} ${T.n}R・2連単 ${T.h2}R的中・回収率${roi(T.r2, T.c2)}</small></summary>
     <table class="rv"><thead><tr><th>R</th><th>結果</th><th>本命</th><th>2連単<br>3点</th><th>3連単<br>5点</th><th>負けない<br>${view.sb === "rtw" ? "2連単" : "3連単"}${bud.toLocaleString()}円</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
@@ -388,6 +393,13 @@ function predOf(r) {
   return M.predict(r.oddsLock ? Object.assign({}, r, { odds: r.oddsLock }) : r, settings);
 }
 const hm = (iso) => String(iso || "").slice(11, 16);
+// 発走時刻とあと何分か (公式の当日情報で分かるのは今のレースだけ)
+function postBadge() {
+  if (!race.postTime || race.result) return "";
+  const m = Math.ceil((Date.parse(race.postTime) - Date.now()) / 60000);
+  const left = m > 0 ? `あと${m}分` : "発走";
+  return `<div class="post ${m <= 5 ? "soon" : ""}"><span>発走</span><b>${esc(hm(race.postTime))}</b><small>${left}</small></div>`;
+}
 
 function render() {
   const out = predOf(race);
@@ -399,8 +411,8 @@ function render() {
   if (sample) h += `<div class="banner">サンプル表示中（飯塚 12/21 8R の実データ）</div>`;
 
   const ad = A.advise(out);
-  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>
-    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (lock ? "予想は" + esc(hm(lock.lockedAt)) + "のオッズで固定" : od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${race.postTime && !race.result ? "・発走" + esc(hm(race.postTime)) : ""}${trialDone ? "" : "・試走前"}</p></div>`;
+  h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>${postBadge()}
+    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (lock ? "予想は" + esc(hm(lock.lockedAt)) + "のオッズで固定" : od.final ? "確定オッズ" : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
   const top = out.ranked.slice(0, 4);
