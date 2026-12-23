@@ -1,7 +1,7 @@
 name: データ取得（常駐）
 
 # GitHub の定期実行 (schedule) は混雑時に何時間も動かないことがあるため、
-# 1回の実行の中で3分おきに取得をくり返し、時間切れ前に自分をもう一度起動する。
+# 1回の実行の中で取得をくり返し（次の2レースのオッズは1分おき、出走表や結果を含む全体は3分おき）、時間切れ前に自分をもう一度起動する。
 # 開催時間外 (日本時間1〜8時) も終わらずに待機し、朝8時に自分で再開する（朝の schedule が動かず止まったことがあるため）。
 # schedule は「止まっていたら起こす」ための保険。
 on:
@@ -34,7 +34,7 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: 3分おきに取得してページを更新
+      - name: 1分おきにオッズ、3分おきに全体を取得してページを更新
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,10 +46,17 @@ jobs:
               && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" live) \
               && gh workflow run update.yml --ref main -R "$GITHUB_REPOSITORY" || echo "公開に失敗 (次の回でやり直し)"
           }
+          LAST_FULL=0
           while true; do
             T0=$(date +%s)
             if in_hours; then
-              python3 fetch.py --out data || echo "取得に失敗 (次の回でやり直し)"
+              if [ $((T0 - LAST_FULL)) -ge 170 ]; then
+                python3 fetch.py --out data || echo "取得に失敗 (次の回でやり直し)"
+                LAST_FULL=$T0
+              else
+                # 次の2レースのオッズだけ (締切前のオッズをできるだけ新しく)
+                python3 fetch.py --out data --quick 2 || echo "オッズ取得に失敗 (次の回でやり直し)"
+              fi
               publish
             fi
             # 5時間30分たったら、自分をもう一度起動して終わる (1回の実行は最大6時間のため)
@@ -57,6 +64,6 @@ jobs:
               gh workflow run live.yml --ref main -R "$GITHUB_REPOSITORY"
               echo "続きを起動しました"; exit 0
             fi
-            SLEEP=$(( 180 - ($(date +%s) - T0) ))
+            SLEEP=$(( 60 - ($(date +%s) - T0) ))
             if [ $SLEEP -gt 0 ]; then sleep $SLEEP; fi
           done

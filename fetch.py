@@ -152,6 +152,54 @@ def write_json(path, obj):
     os.replace(tmp, path)
 
 
+def update_odds(cl, t, date, race, upcoming):
+    """オッズを取り直して race に反映する"""
+    res = cl.post("/race_info/Odds", {"placeCode": t["placeCode"], "raceDate": date, "raceNo": race["raceNo"]})
+    prev_at = race.get("oddsAt")
+    race["oddsAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
+    if not upcoming:
+        race["finalTried"] = True
+    if res.get("result") == "Success" and res.get("body"):
+        new = slim_odds(res["body"])
+        # 確定オッズに置き換わる直前に、締切前に最後に取ったオッズを残す (買う時点のオッズでの検証用)。
+        # 締切〜結果発表の間は「まだ終わっていないレース」扱いで確定オッズが来るので、状態によらずここで残す
+        if new.get("final") and race.get("odds") and not race["odds"].get("final") and not race.get("oddsPre"):
+            race["oddsPre"] = dict(race["odds"], fetchedAt=prev_at)
+        race["odds"] = new
+        # オッズ側の試走タイムが新しいことがあるので反映
+        tt = {p["carNo"]: p.get("trialTime") for p in res["body"].get("playerList") or []}
+        for p in race["program"]["players"]:
+            if tt.get(p["carNo"]):
+                p["trialRunTime"] = tt[p["carNo"]]
+
+
+def quick_odds(cl, out, ahead):
+    """次の ahead レースのオッズだけを取り直す (1分おきの軽い更新。出走表・結果は通常の取得で)"""
+    hold = cl.get("/race_info/XML/Hold/Today")
+    n = 0
+    for t in (hold.get("body") or {}).get("today") or []:
+        if str(t.get("cancelFlg")) != "0":
+            continue
+        date = hold_date(t)
+        result_no = t.get("resultRaceNo") or 0
+        for no in range(result_no + 1, result_no + 1 + ahead):
+            path = os.path.join(out, date, t["placeKey"], f"{no}.json")
+            race = load_json(path)
+            if race is None:
+                break
+            try:
+                update_odds(cl, t, date, race, True)
+                write_json(path, race)
+                n += 1
+            except Exception as e:  # 1レースの失敗で止めない
+                print("ERROR", t.get("placeName"), no, e, file=sys.stderr)
+    idx = load_json(os.path.join(out, "index.json"))
+    if idx:
+        idx["updatedAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
+        write_json(os.path.join(out, "index.json"), idx)
+    print(f"OK quick odds={n}")
+
+
 def fetch_venue(cl, t, out):
     date = hold_date(t)
     key = t["placeKey"]
@@ -197,23 +245,7 @@ def fetch_venue(cl, t, out):
         if race is None:
             break
         if want_odds:
-            res = cl.post("/race_info/Odds", {"placeCode": t["placeCode"], "raceDate": date, "raceNo": no})
-            prev_at = (old or {}).get("oddsAt")
-            race["oddsAt"] = dt.datetime.now(JST).isoformat(timespec="seconds")
-            if not upcoming:
-                race["finalTried"] = True
-            if res.get("result") == "Success" and res.get("body"):
-                new = slim_odds(res["body"])
-                # 確定オッズに置き換わる直前に、締切前に最後に取ったオッズを残す (買う時点のオッズでの検証用)。
-                # 締切〜結果発表の間は「まだ終わっていないレース」扱いで確定オッズが来るので、状態によらずここで残す
-                if new.get("final") and race.get("odds") and not race["odds"].get("final") and not race.get("oddsPre"):
-                    race["oddsPre"] = dict(race["odds"], fetchedAt=prev_at)
-                race["odds"] = new
-                # オッズ側の試走タイムが新しいことがあるので反映
-                tt = {p["carNo"]: p.get("trialTime") for p in res["body"].get("playerList") or []}
-                for p in race["program"]["players"]:
-                    if tt.get(p["carNo"]):
-                        p["trialRunTime"] = tt[p["carNo"]]
+            update_odds(cl, t, date, race, upcoming)
         race["grade"] = t.get("gradeName")
         if no in results:
             race["result"] = results[no]
@@ -254,8 +286,11 @@ def cleanup(out, keep_dates):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="data")
+    ap.add_argument("--quick", type=int, default=0, help="次の N レースのオッズだけ取り直す")
     args = ap.parse_args()
     cl = Client()
+    if args.quick:
+        return quick_odds(cl, args.out, args.quick)
     hold = cl.get("/race_info/XML/Hold/Today")
     venues, dates, errors = [], set(), []
     for t in (hold.get("body") or {}).get("today") or []:

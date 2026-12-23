@@ -47,5 +47,11 @@ assert r8["odds"]["final"] and r8.get("oddsPre") and not r8["oddsPre"]["final"],
 fetch.main()
 r8b = json.load(open(os.path.join(out2, "2026-12-21/iizuka/8.json"), encoding="utf-8"))
 assert r8b["oddsPre"] == r8["oddsPre"]
+# 1分おきの軽い更新: 次の2レースのオッズだけ取り直す
+fetch.Client = Mock
+c0 = len(calls); sys.argv = ["fetch.py", "--out", out, "--quick", "2"]; fetch.main()
+q = calls[c0:]
+assert [c for c in q if c[0].endswith("Odds")] == [("/race_info/Odds", 8), ("/race_info/Odds", 9)], q
+assert not any(c[0].endswith("Program") for c in q)
 print("1回目リクエスト", n1, "/ 2回目", n2)
 print("OK")
