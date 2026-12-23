@@ -49,6 +49,11 @@ jobs:
           TO=$(TZ=Asia/Tokyo date -d 'yesterday' +%F)
           python3 backfill.py --out hist/data --from "$FROM" --to "$TO"
 
+      - name: 選手の特徴（走法・スタート力など）を更新
+        run: |
+          D="hist/data"; [ -d /tmp/live/data ] && D="$D /tmp/live/data"
+          python3 players.py --data $D --out web/players.js || echo "選手の特徴の更新に失敗 (前回の値のまま)"
+
       - name: モードを決める
         id: m
         run: |
@@ -69,7 +74,7 @@ jobs:
           (cd hist && git add -A && git commit -qm "過去データ追加 $(TZ=Asia/Tokyo date +%F)" \
             && for i in 1 2 3 4; do git pull -q --rebase origin hist && git push -q origin HEAD:hist && break; sleep $((i * 10)); done \
             || echo "過去データの追加なし")
-          git add web/coef.js web/validation.js
+          git add web/coef.js web/validation.js web/players.js
           if git diff --cached --quiet; then
             echo "モデルの変更なし"
             echo "CHANGED=0" >> "$GITHUB_ENV"

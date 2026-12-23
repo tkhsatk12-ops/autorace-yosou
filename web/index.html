@@ -76,6 +76,8 @@ h3{margin:0 0 10px;font-size:15px}
 
 /* 一覧 */
 .list{width:100%;border-collapse:collapse}
+.crs{display:inline-block;margin-left:4px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--mute)}
+.dt b.st{letter-spacing:-1px;color:var(--acc);font-weight:400}
 .mk span small{font-size:10px;color:var(--mute);margin-right:1px;font-weight:400}.note.pk{margin:4px 0 0;font-size:11px}
 .list th{white-space:nowrap;font-size:11.5px;color:var(--mute);font-weight:500;text-align:right;padding:0 4px 6px}
 .list td{padding:9px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
@@ -196,6 +198,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 <script src="model.js"></script>
 <script src="advisor.js"></script>
 <script src="validation.js"></script>
+<script src="players.js"></script>
 <script>
 {
 const M = window.YosouModel;
@@ -415,16 +418,17 @@ function render() {
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
-      <td class="nm"><b>${esc(r.name)}</b><small>${esc(r.rank)}・${esc(r.lg)}${aptBadge(r, out.wet)}</small></td>
+      <td class="nm"><b>${esc(r.name)}</b><small>${esc(r.rank)}・${esc(r.lg)}${courseBadge(r)}${aptBadge(r, out.wet)}</small></td>
       <td class="n">${r.handicap}</td><td class="n ${f.trial !== null && f.trial === bTrial ? "best" : ""}">${fx(f.trial, 2)}</td>
       <td class="n ${f.st !== null && f.st === bSt ? "best" : ""}">${fx(f.st, 2)}</td>
       <td class="w"><b>${pct(r.winP, 0)}</b>%<span><i style="width:${(r.winP / maxP) * 100}%"></i></span></td></tr>`;
     if (open) {
       row += `<tr class="d"><td colspan="7"><div class="dt">
-        <div>予想タイム<b>${fx(f.predPer100, 3)}</b></div><div>2連対率（2着以内に入った割合）<b>${fx(f.rate2, 1)}%</b></div>
+        <div>予想タイム<b>${fx(f.predPer100, 3)}</b></div><div>2連対率<small style="display:inline;color:var(--mute)">（2着以内）</small><b>${fx(f.rate2, 1)}%</b></div>
         <div>単勝<b>${r.tnsOdds ? fx(r.tnsOdds, 1) : "-"}</b></div><div>人気から見た1着確率<b>${r.marketP !== null ? pct(r.marketP, 0) + "%" : "-"}</b></div></div>
         <div class="dt"><div>良走路の2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿走路の2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
         <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
+        ${chRow(r)}
         <div class="dt" style="grid-template-columns:1fr"><div>スタート位置<b>${r.handicap}m・内から${f.slot}番目${f.blockGap ? `・${f.blocker}番の真後ろ（${f.blockGap}m前）` : r.x.free ? "・前が空いている" : ""}${f.stFront !== null && f.stFront !== undefined ? `　STは前より${f.stFront >= 0 ? "速い" : "遅い"}（${f.stFront >= 0 ? "+" : ""}${f.stFront.toFixed(2)}）` : ""}</b></div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
         ${M.activeFactors().map((fa) => {
@@ -443,21 +447,19 @@ function render() {
   const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
   const byP = view.sort === "p";
   const rows = (byP ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, Math.max(nPts, 1) + 5);
-  let cum = 0;
   h += `<section><div class="bar">
       <div class="seg"><button data-b="rtw" aria-pressed="${view.bet === "rtw"}">2連単</button><button data-b="rt3" aria-pressed="${view.bet === "rt3"}">3連単</button></div>
       <div class="seg"><button data-s="m" aria-pressed="${!byP}">推奨順</button><button data-s="p" aria-pressed="${byP}">確率順</button></div></div>
-    <table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>妙味</th><th>上から<br>買うと</th></tr></thead><tbody>`;
+    <table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>妙味</th></tr></thead><tbody>`;
   h += rows.map((x, i) => {
-    cum += x.p;
     return `<tr class="${i === nPts ? "cut" : ""} ${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${pct(x.p)}%</td><td class="n">${x.odds && out.hasMarket ? fx(x.odds, 1) : "-"}</td>
-      <td class="n ${x.edge !== null && x.edge >= settings.minEdge ? "hi" : ""}">${x.edge !== null ? fx(x.edge, 2) : "-"}</td><td class="n">${pct(cum, 0)}%</td></tr>`;
+      <td class="n ${x.edge !== null && x.edge >= settings.minEdge ? "hi" : ""}">${x.edge !== null ? fx(x.edge, 2) : "-"}</td></tr>`;
   }).join("");
   const buy = rows.slice(0, nPts), hit = buy.reduce((s, x) => s + x.p, 0);
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
   h += `</tbody></table><div class="sum"><span>${buy.length}点のどれかが当たる確率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>期待回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
-    <p class="note">当たる確率＝その組がそのまま決まる確率（アプリの予想）。上から買うと＝その行まで全部買ったとき、どれかが当たる確率。妙味＝アプリの確率÷人気の確率（1より大きい緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
+    <p class="note">当たる確率＝その組がそのまま決まる確率（アプリの予想）。妙味＝アプリの確率÷人気の確率（1より大きい緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
 
   const pB = cheapSection(out, J) + h + anaSection(ana); h = "";
 
@@ -527,6 +529,24 @@ function validationSection() {
     <table class="bets" style="margin-top:8px"><thead><tr><th></th><th>このアプリ</th><th>人気どおり</th></tr></thead><tbody>
     ${V.rows.map((r) => `<tr><td style="white-space:normal">${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td></tr>`).join("")}</tbody></table>
     <p class="note">${V.notes.map(esc).join("<br>")}</p></details></section>`;
+}
+
+// 公式プロフィールの選手の特徴 (走法・スタート力など)
+const PCH = () => window.YOSOU_PLAYERS || {};
+function chOf(r) {
+  const p = race && race.program.players.find((q) => q.carNo === r.carNo);
+  return (p && PCH()[String(p.playerCode)]) || null;
+}
+const stars = (n) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "-");
+function courseBadge(r) {
+  const c = chOf(r);
+  return c && c.course ? `<span class="crs">${c.course}</span>` : "";
+}
+function chRow(r) {
+  const c = chOf(r);
+  if (!c) return "";
+  return `<div class="dt"><div>走法<b>${esc(c.course || "-")}</b></div><div>スタート力<b class="st">${stars(c.st)}</b></div>
+    <div>追い上げ力<b class="st">${stars(c.catch)}</b></div><div>独走力<b class="st">${stars(c.alone)}</b></div></div>`;
 }
 
 function aptBadge(r, wet) {
