@@ -610,11 +610,13 @@ function startDiagram(out) {
   if (!sp) return "";
   const R = 78, W = 24, CX = 112, CY = 112, PI = Math.PI, Lc = PI * R;
   // s: 1コーナー入口からの距離 (負=ホームストレッチ)、o: 内(−)〜外(+)
-  const pt = (s, o) => {
+  // 左回り: ホームストレッチを左→右、右側の1・2コーナーを上へ回り、バックストレッチを右→左
+  const ptL = (s, o) => {
     if (s < 0) return [CX - s, CY + R + o];
     if (s > Lc) return [CX + (s - Lc), CY - R - o];
     const t = s / R; return [CX - (R + o) * Math.sin(t), CY + (R + o) * Math.cos(t)];
   };
+  const pt = (s, o) => { const [x, y] = ptL(s, o); return [360 - x, y]; };
   const pathAt = (o) => { const a = []; for (let s = -250; s <= Lc + 230; s += 6) a.push(pt(s, o).map((v) => v.toFixed(1)).join(",")); return "M" + a.join("L"); };
   const S0 = -120, PER_M = 2.1;                      // 0mの線と 1mあたりの長さ
   const lines = {};
@@ -642,7 +644,7 @@ function startDiagram(out) {
     <path d="${pathAt(0)}" fill="none" stroke="var(--soft)" stroke-width="${2 * W}" stroke-linejoin="round"/>
     <path d="${pathAt(-W)}" fill="none" stroke="var(--line)" stroke-width="1.5"/><path d="${pathAt(W)}" fill="none" stroke="var(--line)" stroke-width="1.5"/>
     ${lab(R * PI / 4, -W - 13, "1C")}${lab(R * PI * 3 / 4, -W - 13, "2C")}
-    <g font-size="10" fill="var(--mute)"><circle cx="246" cy="98" r="5" fill="var(--mute)" opacity=".5"/><text x="255" y="101">スタート位置</text><circle cx="246" cy="116" r="6" fill="var(--mute)"/><text x="255" y="119">2C出口の予想</text></g>
+    <g font-size="10" fill="var(--mute)"><circle cx="40" cy="98" r="5" fill="var(--mute)" opacity=".5"/><text x="49" y="101">スタート位置</text><circle cx="40" cy="116" r="6" fill="var(--mute)"/><text x="49" y="119">2C出口の予想</text></g>
     ${g}</svg>`;
   const lead = sp.lead.slice().sort((a, b) => b.p - a.p)[0];
   const nm = (c) => { const r = out.riders.find((x) => x.carNo === c); return r ? r.name.split(" ")[0] : ""; };
