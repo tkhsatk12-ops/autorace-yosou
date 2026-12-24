@@ -85,17 +85,18 @@ h3{margin:0 0 10px;font-size:15px}
 
 /* 一覧 */
 .list{width:100%;border-collapse:collapse}
-.crs{display:inline-block;margin-left:4px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--mute)}
+.crs{display:inline-block;white-space:nowrap;margin-left:4px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--mute)}
 .dt b.st{letter-spacing:-1px;color:var(--acc);font-weight:400}
 .mk span small{font-size:10px;color:var(--mute);margin-right:1px;font-weight:400}.note.pk{margin:4px 0 0;font-size:11px}
-.list th{white-space:nowrap;font-size:11.5px;color:var(--mute);font-weight:500;text-align:right;padding:0 4px 6px}
-.list td{padding:9px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.list th{white-space:nowrap;font-size:11px;color:var(--mute);font-weight:500;text-align:right;padding:0 2px 6px}
+.list td{padding:9px 2px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
 .list th:nth-child(-n+3),.list td:nth-child(-n+3){text-align:left}
 .list tr.r{cursor:pointer}
 .list .m{width:20px;color:var(--acc);font-weight:700;padding-left:0}
-.list .nm{max-width:0;width:100%;overflow:hidden;text-overflow:ellipsis}
+.list .nm{max-width:0;width:100%;overflow:hidden;white-space:normal}
+.list .nm .apt{white-space:nowrap;margin-right:2px}.list .nm b{word-break:keep-all}
 .list .nm b{font-weight:700;font-size:14.5px}
-.list .nm small{display:block;font-size:11px;color:var(--mute);line-height:1.2}
+.list .nm small{display:block;font-size:11px;color:var(--mute);line-height:1.3;white-space:normal}
 .list .w{width:68px}
 .list .w b{font:700 16px "Inter Tight"}
 .list .w span{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:3px}
@@ -472,7 +473,7 @@ function render() {
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
-      <td class="nm"><b>${esc(r.name)}</b><small>${esc(r.rank)}・${esc(r.lg)}${courseBadge(r)}${aptBadge(r, out.wet)}</small></td>
+      <td class="nm"><b>${esc(r.name)}</b>${aptBadge(r, out.wet)}<small>${esc(r.rank)}・${esc(r.lg)}${courseBadge(r)}</small></td>
       <td class="n">${r.handicap}</td><td class="n ${f.trial !== null && f.trial === bTrial ? "best" : ""}">${fx(f.trial, 2)}</td>
       <td class="n ${f.st !== null && f.st === bSt ? "best" : ""}">${fx(f.st, 2)}</td>
       <td class="w"><b>${pct(r.winP, 0)}</b>%<span><i style="width:${(r.winP / maxP) * 100}%"></i></span></td></tr>`;
