@@ -651,7 +651,7 @@ function startDiagram(out) {
   const up = sp.order.map((c, i) => ({ c, d: base.indexOf(c) - i })).filter((x) => x.d >= 2).map((x) => `${x.c}${nm(x.c)}（${x.d}人抜き）`);
   return `<section><h3>スタート予想<small>1〜2コーナー</small></h3>${svg}
     <p class="sline">1周目の予想　${sp.order.map((c) => car(c)).join('<i class="ar">›</i>')}</p>
-    <p class="note">先頭で回りそうなのは <b>${lead.carNo}${esc(nm(lead.carNo))}（${pct(lead.p, 0)}%）</b>。${up.length ? "前を抜いて上がりそう: " + esc(up.join("、")) + "。" : ""}薄い丸がスタート位置（ハンデ別・車番の小さい順に内から）、濃い丸が2コーナーを出たところの予想位置（イン走法は内寄り、アウト走法は外寄り）。過去の1周目の順位で学習。</p></section>`;
+    <p class="note">先頭で回りそうなのは <b>${lead.carNo}${esc(nm(lead.carNo))}（${pct(lead.p, 0)}%）</b>。${up.length ? "前を抜いて上がりそう: " + esc(up.join("、")) + "。" : ""}濃い丸は2コーナーを出たところの予想（イン走法は内寄り、アウト走法は外寄り）。過去1,295レースの1周目の順位で学習し、先頭の的中は約86%（ハンデ順だけだと83%）。</p></section>`;
 }
 
 function courseBadge(r) {
