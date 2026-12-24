@@ -155,6 +155,8 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .big3 .plus{color:var(--good)}.big3 .minus{color:#d6453d}
 .bets td.minus{color:#d6453d;font-weight:700}
 .bets tr.pickr td{font-weight:700}.bets td .jb{display:inline-block;margin-left:6px;vertical-align:middle}
+.sdg{width:100%;height:auto;display:block;margin:2px 0 4px}
+.sline{margin:6px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:3px}.sline .ar{font-style:normal;color:var(--mute);margin:0 1px}
 .gnote{margin:8px 0 0;font-size:13px;color:#c77700;font-weight:600}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
 /* 買う/見送り */
@@ -214,10 +216,11 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 </header>
 <main><div id="settings" hidden></div><div id="review"></div><div id="content"><p class="empty">データを読み込み中…</p></div></main>
 <script src="coef.js"></script>
+<script src="players.js"></script>
+<script src="start_coef.js"></script>
 <script src="model.js"></script>
 <script src="advisor.js"></script>
 <script src="validation.js"></script>
-<script src="players.js"></script>
 <script>
 {
 const M = window.YosouModel;
@@ -457,6 +460,7 @@ function render() {
   h += `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}</button>`).join("")}</nav>`;
   const head = h; h = "";
 
+  h += startDiagram(out);
   // 予想コメント (結論は上のカードと同じなので省く)
   if (ad) h += `<section><dl class="cm">${ad.lines.filter((l) => l.k !== "結論").map((l) =>
     `<dt>${esc(l.k)}</dt><dd>${esc(l.t)}</dd>`).join("")}</dl></section>`;
@@ -599,6 +603,57 @@ function chOf(r) {
   return (p && PCH()[String(p.playerCode)]) || null;
 }
 const stars = (n) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "-");
+// スタート予想の図: スタート位置 → 2コーナーを出たところの予想位置
+const CARC = { 1: ["#fff", "#111"], 2: ["#111", "#fff"], 3: ["#e0262b", "#fff"], 4: ["#1f5fd1", "#fff"], 5: ["#f5d10c", "#111"], 6: ["#1d9a48", "#fff"], 7: ["#f28a1c", "#111"], 8: ["#f07fb5", "#111"] };
+function startDiagram(out) {
+  const sp = M.startPredict(out.riders);
+  if (!sp) return "";
+  const R = 78, W = 24, CX = 112, CY = 112, PI = Math.PI, Lc = PI * R;
+  // s: 1コーナー入口からの距離 (負=ホームストレッチ)、o: 内(−)〜外(+)
+  const pt = (s, o) => {
+    if (s < 0) return [CX - s, CY + R + o];
+    if (s > Lc) return [CX + (s - Lc), CY - R - o];
+    const t = s / R; return [CX - (R + o) * Math.sin(t), CY + (R + o) * Math.cos(t)];
+  };
+  const pathAt = (o) => { const a = []; for (let s = -250; s <= Lc + 230; s += 6) a.push(pt(s, o).map((v) => v.toFixed(1)).join(",")); return "M" + a.join("L"); };
+  const S0 = -120, PER_M = 2.1;                      // 0mの線と 1mあたりの長さ
+  const lines = {};
+  out.riders.forEach((r) => { (lines[r.handicap || 0] = lines[r.handicap || 0] || []).push(r); });
+  Object.values(lines).forEach((l) => l.sort((a, b) => a.carNo - b.carNo));
+  const maxN = Math.max(...Object.values(lines).map((l) => l.length));
+  const gap = Math.min(15, (2 * W - 14) / Math.max(1, maxN - 1));
+  const dot = (x, y, c, r, op) => `<g opacity="${op}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${CARC[c][0]}" stroke="${c === 2 ? "#777" : "rgba(0,0,0,.35)"}" stroke-width="1"/><text x="${x.toFixed(1)}" y="${(y + r * 0.38).toFixed(1)}" text-anchor="middle" font-size="${r * 1.1}" font-weight="800" fill="${CARC[c][1]}">${c}</text></g>`;
+  let g = "";
+  // ハンデの線
+  Object.keys(lines).map(Number).sort((a, b) => a - b).forEach((h) => {
+    const s = S0 - h * PER_M, [x1, y1] = pt(s, -W), [x2, y2] = pt(s, W);
+    g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/><text x="${x1}" y="${y2 + 12}" text-anchor="middle" font-size="9" fill="var(--mute)">${h}m</text>`;
+  });
+  // スタート位置 (薄く)
+  Object.entries(lines).forEach(([h, l]) => l.forEach((r, k) => { const [x, y] = pt(S0 - h * PER_M + 8, -W + 7 + k * gap); g += dot(x, y, r.carNo, 7.5, 0.6); }));
+  // 2コーナーを出たところの予想位置
+  const course = Object.fromEntries(out.riders.map((r) => [r.carNo, r.f.course]));
+  sp.order.forEach((c, i) => {
+    const o = course[c] === "イン" ? -9 : course[c] === "アウト" ? 9 : 0;
+    const [x, y] = pt(Lc + 70 - i * 25, o); g += dot(x, y, c, 9.5, 1);
+  });
+  const lab = (s, o, t) => { const [x, y] = pt(s, o); return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--mute)">${t}</text>`; };
+  const svg = `<svg viewBox="0 0 360 228" class="sdg" role="img" aria-label="スタート予想の図">
+    <path d="${pathAt(0)}" fill="none" stroke="var(--soft)" stroke-width="${2 * W}" stroke-linejoin="round"/>
+    <path d="${pathAt(-W)}" fill="none" stroke="var(--line)" stroke-width="1.5"/><path d="${pathAt(W)}" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+    ${lab(R * PI / 4, -W - 13, "1C")}${lab(R * PI * 3 / 4, -W - 13, "2C")}
+    <g font-size="10" fill="var(--mute)"><circle cx="246" cy="98" r="5" fill="var(--mute)" opacity=".5"/><text x="255" y="101">スタート位置</text><circle cx="246" cy="116" r="6" fill="var(--mute)"/><text x="255" y="119">2C出口の予想</text></g>
+    ${g}</svg>`;
+  const lead = sp.lead.slice().sort((a, b) => b.p - a.p)[0];
+  const nm = (c) => { const r = out.riders.find((x) => x.carNo === c); return r ? r.name.split(" ")[0] : ""; };
+  // ハンデ順 (前の列・内から) より前に来そうな選手
+  const base = out.riders.slice().sort((a, b) => (a.handicap - b.handicap) || (a.carNo - b.carNo)).map((r) => r.carNo);
+  const up = sp.order.map((c, i) => ({ c, d: base.indexOf(c) - i })).filter((x) => x.d >= 2).map((x) => `${x.c}${nm(x.c)}（${x.d}人抜き）`);
+  return `<section><h3>スタート予想<small>1〜2コーナー</small></h3>${svg}
+    <p class="sline">1周目の予想　${sp.order.map((c) => car(c)).join('<i class="ar">›</i>')}</p>
+    <p class="note">先頭で回りそうなのは <b>${lead.carNo}${esc(nm(lead.carNo))}（${pct(lead.p, 0)}%）</b>。${up.length ? "前を抜いて上がりそう: " + esc(up.join("、")) + "。" : ""}薄い丸がスタート位置（ハンデ別・車番の小さい順に内から）、濃い丸が2コーナーを出たところの予想位置（イン走法は内寄り、アウト走法は外寄り）。過去の1周目の順位で学習。</p></section>`;
+}
+
 function courseBadge(r) {
   const c = chOf(r);
   return c && c.course ? `<span class="crs">${c.course}</span>` : "";

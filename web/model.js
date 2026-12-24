@@ -264,7 +264,41 @@
   }
 
   const activeFactors = () => FACTORS.filter((fa) => fa.feats.some((f) => f in COEF.noMkt.beta || f in COEF.withMkt.beta));
-  const api = { activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
+  // ---------- スタート予想 (1周目の順位) ----------
+  // 公式の周回ごとの順位 (RaceResult の grandNoteList) の1周目で学習した Plackett-Luce。係数は START_COEF。
+  const START_FEATS = ["hcm", "st", "pSt", "blk10", "blk20", "slot", "stFront", "trial", "inn", "outc"];
+  let START_COEF = null;
+  try { START_COEF = ((typeof module !== "undefined" && module.exports) ? require("./start_coef.js") : root.YOSOU_START) || null; } catch (e) { START_COEF = null; }
+  // list: [{handicap, x, f}] (予想結果の riders か、addStructure 後の行)
+  function startX(list) {
+    const raw = list.map((r) => ({
+      hcm: -(r.handicap || 0) / 10,
+      st: r.x.st == null ? null : r.x.st * 100,
+      pSt: r.x.pSt ?? null,
+      blk10: r.x.blk10 || 0, blk20: r.x.blk20 || 0, slot: r.x.slot || 0,
+      stFront: r.x.stFront == null ? 0 : r.x.stFront * 100,
+      trial: r.x.trial == null ? null : r.x.trial * 100,
+      inn: r.f.course === "イン" ? 1 : 0, outc: r.f.course === "アウト" ? 1 : 0,
+    }));
+    for (const k of ["st", "pSt", "trial"]) {
+      const v = raw.map((x) => x[k]).filter((x) => x != null);
+      const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+      raw.forEach((x) => { if (x[k] == null) x[k] = m; });
+    }
+    return raw;
+  }
+  // 1周目の予想順位と、各選手が先頭になる確率
+  function startPredict(riders) {
+    if (!START_COEF) return null;
+    const X = startX(riders);
+    const u = X.map((x) => START_FEATS.reduce((s, k) => s + (START_COEF[k] || 0) * x[k], 0));
+    const m = Math.max(...u), e = u.map((v) => Math.exp(v - m)), Z = e.reduce((a, b) => a + b, 0);
+    const order = riders.map((_, i) => i).sort((a, b) => u[b] - u[a]);
+    return { order: order.map((i) => riders[i].carNo), lead: riders.map((r, i) => ({ carNo: r.carNo, p: e[i] / Z })), u };
+  }
+  const setStartCoef = (c) => { START_COEF = c; };
+
+  const api = { startX, startPredict, setStartCoef, START_FEATS, activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouModel = api;
 })(typeof window !== "undefined" ? window : globalThis);
