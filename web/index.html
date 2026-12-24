@@ -619,6 +619,8 @@ function startDiagram(out) {
   const pt = (s, o) => { const [x, y] = ptL(s, o); return [360 - x, y]; };
   const pathAt = (o) => { const a = []; for (let s = -250; s <= Lc + 230; s += 6) a.push(pt(s, o).map((v) => v.toFixed(1)).join(",")); return "M" + a.join("L"); };
   const S0 = -120, PER_M = 2.1;                      // 0mの線と 1mあたりの長さ
+  // 0mの線はまっすぐ、10m以降は外ほど後ろに下がる斜めの線 (外が不利)
+  const SLANT = 0.32, frac = (o) => (o + W) / (2 * W);
   const lines = {};
   out.riders.forEach((r) => { (lines[r.handicap || 0] = lines[r.handicap || 0] || []).push(r); });
   Object.values(lines).forEach((l) => l.sort((a, b) => a.carNo - b.carNo));
@@ -628,11 +630,11 @@ function startDiagram(out) {
   let g = "";
   // ハンデの線
   Object.keys(lines).map(Number).sort((a, b) => a - b).forEach((h) => {
-    const s = S0 - h * PER_M, [x1, y1] = pt(s, -W), [x2, y2] = pt(s, W);
-    g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/><text x="${x1}" y="${y2 + 12}" text-anchor="middle" font-size="9" fill="var(--mute)">${h}m</text>`;
+    const s = S0 - h * PER_M, [x1, y1] = pt(s, -W), [x2, y2] = pt(s - SLANT * h, W);
+    g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mute)" stroke-width="1" stroke-dasharray="2 2" opacity=".6"/><text x="${Math.max(13, x2)}" y="${y2 + 12}" text-anchor="middle" font-size="9" fill="var(--mute)">${h}m</text>`;
   });
   // スタート位置 (薄く)
-  Object.entries(lines).forEach(([h, l]) => l.forEach((r, k) => { const [x, y] = pt(S0 - h * PER_M + 8, -W + 7 + k * gap); g += dot(x, y, r.carNo, 7.5, 0.6); }));
+  Object.entries(lines).forEach(([h, l]) => l.forEach((r, k) => { const o = -W + 7 + k * gap; const [x, y] = pt(S0 - h * PER_M - SLANT * h * frac(o) + 8, o); g += dot(x, y, r.carNo, 7.5, 0.6); }));
   // 2コーナーを出たところの予想位置
   const course = Object.fromEntries(out.riders.map((r) => [r.carNo, r.f.course]));
   sp.order.forEach((c, i) => {
