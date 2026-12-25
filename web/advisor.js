@@ -167,7 +167,7 @@
     if (picks.length && GRADE(grade))
       return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組（${picks.map(fmt).join("、")}）はあるが、グレードレースでは効きが落ちる（過去約88%）。買うなら少額で。` };
     if (picks.length)
-      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。この条件の組は、2020〜2026年の約1万点で回収率113%（年によって82〜133%）。当たるのは15回に1回ほどで、1日単位では100%を下回る日のほうが多い。` };
+      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。締切時点でもこの条件なら過去の回収率113%。ただ、発走5分前に割安でも締切までに割安度が下がることが多く（平均1.5→1.37）、その分を見込むと100%前後。当たるのは15回に1回ほど。` };
     if (top >= EVEN)
       return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組はあるが弱め（割安度${top.toFixed(2)}）。過去の回収率は約98%でほぼトントン。買うなら少額で。` };
     return { k: "skip", label: "見送り推奨", short: "見送", picks: [], why: `割安な組がない（または弱い）。こういうレースはどの買い方でも過去の回収率が70〜85%。` };

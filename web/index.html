@@ -157,6 +157,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .bets tr.pickr td{font-weight:700}.bets td .jb{display:inline-block;margin-left:6px;vertical-align:middle}
 .sdg{width:100%;height:auto;display:block;margin:2px 0 4px}
 .sline{margin:6px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:3px}.sline .ar{font-style:normal;color:var(--mute);margin:0 1px}
+.ncs{margin-top:8px;display:flex;flex-direction:column;gap:4px}.nc{font-size:13px;font-weight:700;padding:3px 8px;border-radius:6px;width:fit-content}.nc.ok{background:#fff;color:#14803f}.nc.ng{background:rgba(0,0,0,.35);color:#fff}.ncs small{font-size:11.5px;opacity:.9}
 .gnote{margin:8px 0 0;font-size:13px;color:#c77700;font-weight:600}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
 /* 買う/見送り */
@@ -449,7 +450,7 @@ function render() {
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
   if (lock && !race.result) h += `<div class="lockb">🔒 発走5分前（${esc(hm(lock.lockedAt))}）で予想（印・買い目・判定・負けないの金額）を固定しました。オッズと払戻は最新で、固定時から1割以上動いた組は↑↓が付きます。</div>`;
-  h += `<div class="judge ${J.k}${J.prov ? " prov" : ""}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}</div></div>`;
+  h += `<div class="judge ${J.k}${J.prov ? " prov" : ""}"><span class="ic">${ICON[J.k]}</span><div><b>${race.result ? "判定：" : ""}${J.label}</b>${esc(J.why)}${nowCheck(J)}</div></div>`;
   h += `<section class="pick">${resLine}<div class="marks">${top.map((r, i) => `<div class="mk"><i>${MARKS[i]}</i>${car(r.carNo)}<b>${esc(r.name.split(" ")[0])}</b><span><small>1着</small>${pct(r.winP, 0)}%</span></div>`).join("")}</div>
     <p class="note pk">%＝そのレースで1着になる確率（アプリの予想）。買い目の数字は最新のオッズ。</p>
     <dl class="buys"><dt>2連単</dt><dd>${ex.map((x) => bt(x)).join("")}</dd>
@@ -548,6 +549,23 @@ function anaSection(ana) {
 }
 
 // 割安2連単 (検証中)
+// 予想を固定したあとも、狙い目の組が今のオッズでまだ割安かを出す (判定そのものは変えない)
+// 確定オッズで割安度1.5以上なら過去113%だが、発走5分前の1.5以上は締切までに平均1.37へ下がる (12/23〜25の62レース)。
+function nowRatios() {
+  if (!live()) return null;
+  const now = A.cheapExacta(M.predict(race, settings));
+  return Object.fromEntries(now.map((x) => [x.combo.join("-"), x.ratio]));
+}
+function nowCheck(J) {
+  const R = J.k === "buy" ? nowRatios() : null;
+  if (!R) return "";
+  const t = J.picks.map((x) => {
+    const k = x.combo.join("-"), v = R[k], ok = v >= 1.5;
+    return `<span class="nc ${ok ? "ok" : "ng"}">${k}　今の割安度 ${v ? v.toFixed(2) : "1.1未満"}　${ok ? "✓ まだ割安" : "✕ 割安でなくなった"}</span>`;
+  }).join("");
+  return `<div class="ncs">${t}<small>買う直前に、まだ割安（1.5以上）な組だけ買うのがおすすめ。</small></div>`;
+}
+
 function cheapSection(out, J) {
   const list = A.cheapExacta(out);
   let h = `<section><h3>割安2連単</h3>`;
@@ -557,7 +575,7 @@ function cheapSection(out, J) {
   h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
     `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${J.picks.includes(x) || J.picks.some((y) => y.combo.join() === x.combo.join()) ? "pickr" : ""}"><td>${combo(x.combo)}${J.picks.some((y) => y.combo.join() === x.combo.join()) ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
     ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは割安2連単の効きが落ちるので、狙い目にしていません（割安度1.5以上でも過去の回収率約88%）。</p>` : ""}
-    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、割安度1.5以上・10〜20倍以外・普通開催の組（狙い）は回収率113%。10〜20倍の組は割安度が高くても約94%、割安度1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、締切時点で割安度1.5以上・10〜20倍以外・普通開催の組（狙い）は回収率113%。ただし発走5分前に1.5以上でも、締切までに平均1.37へ下がるので、実際は100%前後の見込み。10〜20倍の組は割安度が高くても約94%、割安度1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
   return h;
 }
 
