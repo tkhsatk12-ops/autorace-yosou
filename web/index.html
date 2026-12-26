@@ -563,7 +563,7 @@ function nowCheck(J) {
     const k = x.combo.join("-"), v = R[k], ok = v >= 1.5;
     return `<span class="nc ${ok ? "ok" : "ng"}">${k}　今の割安度 ${v ? v.toFixed(2) : "1.1未満"}　${ok ? "✓ まだ割安" : "✕ 割安でなくなった"}</span>`;
   }).join("");
-  return `<div class="ncs">${t}<small>買う直前に、まだ割安（1.5以上）な組だけ買うのがおすすめ。</small></div>`;
+  return `<div class="ncs">${t}<small>買う直前に、まだ割安（1.5以上）な組だけ買うのがおすすめ（12/23〜25の50レースで、発走5分前に選ぶと見込み約93%、締切直前に選ぶと約105%）。</small></div>`;
 }
 
 function cheapSection(out, J) {
