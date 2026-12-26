@@ -145,9 +145,28 @@
   // 12/24 PDCA: 10〜20倍の組は 20-23年 95% / 24-26年 93% と両期間で効かないので除外、グレードレースは狙い目にしない。
   //   → 割安度1.5以上・10〜20倍除く・普通開催: 20-23年 110% / 24-26年 115%、全体113% (90%範囲 104〜122%)、年別 82〜133%。
   //   日ごとに100%を超えるのは約4日に1日 (週・月でも約半分)。長く続けたときの成績で判断すること。
-  const PICK = 1.5, EVEN = 1.3;
-  const isPick = (x) => x.ratio >= PICK && !(x.odds >= 10 && x.odds < 20);
+  // 12/26: 期待値で選ぶ形に変更。2連単の当たる確率は3連単オッズの合算でほぼ説明でき、単勝で少し補正すると一番よく合う。
+  //   確率 ∝ (3連単の合算)^1.139 × (単勝から計算した1-2着の確率)^-0.11。期待値 = 確率×2連単オッズ。
+  //   期待値1以上・確率3%以上・普通開催: 2021-23年 104% / 2024-26年 108%、全体107% (90%範囲 102〜112%)、対象レースの的中10.2%。
+  //   記録オッズ55レースからの見込みは、発走5分前に選ぶと約95%、締切直前に選ぶと約102%。
+  const EV_PICK = 1.0, EV_LIST = 0.9, P_MIN = 0.03;
   const GRADE = (g) => !!g && g !== "普通開催";
+  function valueExacta(out) {
+    const ex = out.exacta.filter((x) => x.odds), tr = out.trifecta.filter((x) => x.odds);
+    if (!out.hasMarket || ex.length < out.exacta.length * 0.8 || tr.length < out.trifecta.length * 0.8) return [];
+    const S3 = tr.reduce((s, x) => s + 1 / x.odds, 0), syn = {}, w = {};
+    tr.forEach((x) => { const k = x.combo[0] + "-" + x.combo[1]; syn[k] = (syn[k] || 0) + 1 / x.odds / S3; });
+    out.riders.forEach((r) => { w[r.carNo] = r.marketP; });
+    const q = {};
+    let Z = 0;
+    for (const x of out.exacta) {
+      const [a, b] = x.combo, k = a + "-" + b;
+      const m = Math.max((w[a] * w[b]) / Math.max(1 - w[a], 1e-9), 1e-7);
+      Z += q[k] = Math.pow(Math.max(syn[k] || 0, 1e-7), 1.139) * Math.pow(m, -0.11);
+    }
+    return ex.map((x) => { const pv = q[x.combo.join("-")] / Z; return { ...x, p: pv, ev: pv * x.odds }; })
+      .filter((x) => x.p >= P_MIN && x.ev >= EV_LIST).sort((a, b) => b.ev - a.ev);
+  }
   function judge(out, grade) {
     const j = judgeCore(out, grade);
     // 試走前はオッズが薄く大きく動くので仮の判定 (試走タイムが入ってから確定)
@@ -161,18 +180,19 @@
     if (!out.hasMarket) return wait;
     const ex = out.exacta.filter((x) => x.odds);
     if (ex.length < out.exacta.length * 0.8) return wait;
-    const ce = cheapExacta(out), picks = ce.filter(isPick);
-    const top = ce.length ? ce[0].ratio : 0;
-    const fmt = (x) => `${x.combo.join("-")}（${x.odds.toFixed(1)}倍）`;
+    if (out.trifecta.filter((x) => x.odds).length < out.trifecta.length * 0.8) return wait;
+    const list = valueExacta(out), picks = list.filter((x) => x.ev >= EV_PICK);
+    const fmt = (x) => `${x.combo.join("-")}（${x.odds.toFixed(1)}倍・当たる確率${Math.round(x.p * 100)}%）`;
     if (picks.length && GRADE(grade))
-      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組（${picks.map(fmt).join("、")}）はあるが、グレードレースでは効きが落ちる（過去約88%）。買うなら少額で。` };
+      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `期待値の高い組（${picks.map(fmt).join("、")}）はあるが、グレードレースでは過去の回収率が約86%。買うなら少額で。` };
     if (picks.length)
-      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら割安2連単 ${picks.map(fmt).join("、")} だけ（各100円）。締切時点でもこの条件なら過去の回収率113%。ただ、発走5分前に割安でも締切までに割安度が下がることが多く（平均1.5→1.37）、その分を見込むと100%前後。当たるのは15回に1回ほど。` };
-    if (top >= EVEN)
-      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `割安な組はあるが弱め（割安度${top.toFixed(2)}）。過去の回収率は約98%でほぼトントン。買うなら少額で。` };
-    return { k: "skip", label: "見送り推奨", short: "見送", picks: [], why: `割安な組がない（または弱い）。こういうレースはどの買い方でも過去の回収率が70〜85%。` };
+      return { k: "buy", label: "狙い目", short: "狙い", picks, why: `買うなら2連単 ${picks.map(fmt).join("、")} だけ（各100円）。当たるのは10レースに1回ほど。締切直前にも条件を満たす組だけ買って、回収率は100%前後の見込み。` };
+    if (list.length)
+      return { k: "either", label: "どちらでも", short: "△", picks: [], why: `期待値はあと一歩（一番高い組で${Math.round(list[0].ev * 100)}%）。過去の回収率は100%弱。買うなら少額で。` };
+    return { k: "skip", label: "見送り推奨", short: "見送", picks: [], why: "オッズに見合う組がない。こういうレースはどの買い方でも過去の回収率が70〜85%。" };
   }
 
+  // 旧方式の割安度 (検証用に残す)
   function cheapExacta(out, oddsKey) {
     const ex = out.exacta.filter((x) => x.odds), tr = out.trifecta.filter((x) => x.odds);
     if (!out.hasMarket || ex.length < out.exacta.length * 0.8 || tr.length < out.trifecta.length * 0.8) return [];
@@ -189,7 +209,7 @@
     return out.trifecta.filter((x) => x.odds >= 100 && x.odds < 300).slice(0, n || 3);
   }
 
-  const api = { advise, safeBets, allocate, judge, cheapExacta, longshots };
+  const api = { advise, safeBets, allocate, judge, valueExacta, cheapExacta, longshots };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);

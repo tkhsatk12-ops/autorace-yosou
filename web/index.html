@@ -326,7 +326,7 @@ async function drawReview() {
     T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
     if (!skip) { T.nk++; T.ck += jd.picks.length * 100; T.rk += jd.picks.some((x) => isHit(x, h)) ? pay2 : 0; }
     { const an = A.longshots(out, 3); T.ac += an.length * 100; T.ar += an.some((x) => isHit(x, h)) ? pay3 : 0; T.ah += an.some((x) => isHit(x, h)) ? 1 : 0; }
-    { const ce = A.cheapExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
+    { const ce = A.valueExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
     T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
@@ -342,8 +342,8 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
-    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目の組だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。割安2連単を全部買うと${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
-    <p class="note">狙い目の組は当たるのが15回に1回ほどなので、過去も100%を超えたのは<b>4日に1日</b>ほど（週・月単位でも約半分）。長く続けたときに上回る買い方です。</p>
+    <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目の組だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。期待値90%以上の2連単を全部買うと${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
+    <p class="note">狙い目が当たるのは10レースに1回ほどで、過去（確定オッズ）も100%を超えたのは<b>3日に1日</b>、月単位で約6割。20連敗以上も珍しくないので、少額で長く続けて判断してください。</p>
     <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。発走5分前に固定した予想で採点しています（固定する前のレースは確定オッズで計算し直した予想）。行をタップでそのレースへ。</p></details></section>`;
 }
 
@@ -548,34 +548,27 @@ function anaSection(ana) {
     <p class="note">3連単100〜300倍の中から、アプリの予想順に3点。過去の回収率は82〜89%で、当たるのは約55レースに1回。得をする買い方ではないので、遊びの範囲で。</p></section>`;
 }
 
-// 割安2連単 (検証中)
-// 予想を固定したあとも、狙い目の組が今のオッズでまだ割安かを出す (判定そのものは変えない)
-// 確定オッズで割安度1.5以上なら過去113%だが、発走5分前の1.5以上は締切までに平均1.37へ下がる (12/23〜25の62レース)。
-function nowRatios() {
-  if (!live()) return null;
-  const now = A.cheapExacta(M.predict(race, settings));
-  return Object.fromEntries(now.map((x) => [x.combo.join("-"), x.ratio]));
-}
+// 予想を固定したあとも、狙い目の組が今のオッズでまだ条件を満たすかを出す (判定そのものは変えない)
 function nowCheck(J) {
-  const R = J.k === "buy" ? nowRatios() : null;
-  if (!R) return "";
+  if (J.k !== "buy" || !live()) return "";
+  const now = Object.fromEntries(A.valueExacta(M.predict(race, settings)).map((x) => [x.combo.join("-"), x.ev]));
   const t = J.picks.map((x) => {
-    const k = x.combo.join("-"), v = R[k], ok = v >= 1.5;
-    return `<span class="nc ${ok ? "ok" : "ng"}">${k}　今の割安度 ${v ? v.toFixed(2) : "1.1未満"}　${ok ? "✓ まだ割安" : "✕ 割安でなくなった"}</span>`;
+    const k = x.combo.join("-"), v = now[k], ok = v >= 1;
+    return `<span class="nc ${ok ? "ok" : "ng"}">${k}　今の期待値 ${v ? Math.floor(v * 100) + "%" : "90%未満"}　${ok ? "✓ 買い" : "✕ 見送り"}</span>`;
   }).join("");
-  return `<div class="ncs">${t}<small>買う直前に、まだ割安（1.5以上）な組だけ買うのがおすすめ（12/23〜25の50レースで、発走5分前に選ぶと見込み約93%、締切直前に選ぶと約105%）。</small></div>`;
+  return `<div class="ncs">${t}<small>買う直前に「✓ 買い」の組だけ買ってください（記録のある55レースからの見込みは、締切直前に選ぶと約102%、発走5分前のままだと約95%）。</small></div>`;
 }
 
 function cheapSection(out, J) {
-  const list = A.cheapExacta(out);
-  let h = `<section><h3>割安2連単</h3>`;
+  const list = A.valueExacta(out), isPick = (x) => J.picks.some((y) => y.combo.join() === x.combo.join());
+  let h = `<section><h3>期待値の高い2連単</h3>`;
   if (!out.hasMarket) return h + `<p class="note">オッズが固まると表示します。</p></section>`;
   if (!list.length) return h + `<p class="note">このレースには該当する組がありません。</p></section>`;
   const H = hitOf(race.result);
-  h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>割安度</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
-    `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${J.picks.includes(x) || J.picks.some((y) => y.combo.join() === x.combo.join()) ? "pickr" : ""}"><td>${combo(x.combo)}${J.picks.some((y) => y.combo.join() === x.combo.join()) ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${fx(x.ratio, 2)}</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
-    ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは割安2連単の効きが落ちるので、狙い目にしていません（割安度1.5以上でも過去の回収率約88%）。</p>` : ""}
-    <p class="note">同じ1着・2着の3連単から見ると、2連単のオッズが高め（売れ残り）の組。割安度＝3連単から計算した2連単の確率÷2連単オッズの確率（1.1以上を表示）。2020〜2026年の約4.9万レース（確定オッズ）で、締切時点で割安度1.5以上・10〜20倍以外・普通開催の組（狙い）は回収率113%。ただし発走5分前に1.5以上でも、締切までに平均1.37へ下がるので、実際は100%前後の見込み。10〜20倍の組は割安度が高くても約94%、割安度1.3〜1.5は約98%、それ未満は約83%。締切前のオッズでの成績はまだ検証中なので、少額で。</p></section>`;
+  h += `<table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>期待値</th><th>当たる確率</th></tr></thead><tbody>${list.map((x) =>
+    `<tr class="${race.result && isHit(x, H) ? "hit" : ""} ${isPick(x) ? "pickr" : ""}"><td>${combo(x.combo)}${isPick(x) ? '<i class="jb buy">狙い</i>' : ""}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n hi">${Math.floor(x.ev * 100)}%</td><td class="n">${pct(x.p)}%</td></tr>`).join("")}</tbody></table>
+    ${race.grade && race.grade !== "普通開催" ? `<p class="gnote">⚠ グレードレースでは過去の回収率が約86%に落ちるので、狙い目にしていません。</p>` : ""}
+    <p class="note">期待値＝当たる確率×オッズ（100%で損得なし、判定した時点の値）。ここの当たる確率は、売上が多く正確な3連単のオッズから計算したもので、上の予想の確率とは別です。期待値100%以上・確率3%以上の組は、2021〜2026年の確定オッズで回収率107%（年によって91〜119%）、対象レースの的中は約10%。締切までにオッズが下がるので、実際は100%前後（99〜105%）の見込みです。2連単は売上が少なく、1点に1,000円以上買うと自分の購入でオッズが数%下がるため、100〜300円がおすすめです。</p></section>`;
   return h;
 }
 
