@@ -157,6 +157,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .bets tr.pickr td{font-weight:700}.bets td .jb{display:inline-block;margin-left:6px;vertical-align:middle}
 .sdg{width:100%;height:auto;display:block;margin:2px 0 4px}
 .sline{margin:6px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:3px}.sline .ar{font-style:normal;color:var(--mute);margin:0 1px}
+.dt b.wrapw{display:block;color:#e08a00;margin-top:3px}
 .ncs{margin-top:8px;display:flex;flex-direction:column;gap:4px}.nc{font-size:13px;font-weight:700;padding:3px 8px;border-radius:6px;width:fit-content}.nc.ok{background:#fff;color:#14803f}.nc.ng{background:rgba(0,0,0,.35);color:#fff}.ncs small{font-size:11.5px;opacity:.9}
 .gnote{margin:8px 0 0;font-size:13px;color:#c77700;font-weight:600}
 .empty{text-align:center;color:var(--mute);padding:48px 0}
@@ -489,7 +490,7 @@ function render() {
         <div class="dt"><div>良走路の2連対率<b>${fx(f.goodRate, 1)}%</b><small>${f.goodRuns}走</small></div><div>湿走路の2連対率<b>${fx(f.wetRate, 1)}%</b><small>${f.wetRuns}走</small></div>
         <div>良 直近5走<b>${f.goodAve !== null ? "平均" + fx(f.goodAve, 1) + "着" : "-"}</b></div><div>湿 直近5走<b>${f.wetAve !== null ? "平均" + fx(f.wetAve, 1) + "着" : "-"}</b></div></div>
         ${chRow(r)}
-        <div class="dt" style="grid-template-columns:1fr"><div>スタート位置<b>${r.handicap}m・内から${f.slot}番目${f.blockGap ? `・${f.blocker}番の真後ろ（${f.blockGap}m前）` : r.x.free ? "・前が空いている" : ""}${f.stFront !== null && f.stFront !== undefined ? `　STは前より${f.stFront >= 0 ? "速い" : "遅い"}（${f.stFront >= 0 ? "+" : ""}${f.stFront.toFixed(2)}）` : ""}</b></div></div>
+        <div class="dt" style="grid-template-columns:1fr"><div>スタート位置<b>${r.handicap}m・内から${f.slot}番目${f.blockGap ? `・${f.blocker}番の真後ろ（${f.blockGap}m前）` : r.x.free ? "・前が空いている" : ""}${f.stFront !== null && f.stFront !== undefined ? `　STは前より${f.stFront >= 0 ? "速い" : "遅い"}（${f.stFront >= 0 ? "+" : ""}${f.stFront.toFixed(2)}）` : ""}</b>${f.wrapBy && f.wrap >= 0.0199 ? `<b class="wrapw">⚠ 同じハンデの外の${f.wrapBy}番の方が平均STが${f.wrap.toFixed(2)}秒速い（包まれ注意）</b><small>目安の表示で、予想の数字は変えていません</small>` : ""}</div></div>
         <div class="dt" style="grid-template-columns:1fr"><div>近10走（左が最新）<b>${esc(f.orders) || "-"}</b></div></div>
         ${M.activeFactors().map((fa) => {
           const z = Math.max(-2, Math.min(2, r.z[fa.key])), w = Math.abs(z) / 4 * 100;

@@ -144,6 +144,12 @@
       f.blocker = front !== null ? players[front].carNo : front20 !== null ? players[front20].carNo : null;
       f.blockGap = front !== null ? 10 : front20 !== null ? 20 : null;
       f.stFront = x.stFront;
+      // 表示用: 同じハンデの外側で一番STの速い選手 (予想の計算には使わない。足しても精度は上がらなかった)
+      f.wrap = 0; f.wrapBy = null;
+      for (const j of line.slice(k + 1)) {
+        const d = stOf(i) !== null && stOf(j) !== null ? stOf(i) - stOf(j) : 0;
+        if (d > f.wrap + 1e-9) { f.wrap = d; f.wrapBy = players[j].carNo; }
+      }
     });
     return rows;
   }
