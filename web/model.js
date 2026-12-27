@@ -51,7 +51,7 @@
   // 1選手の 表示用の値(f) と 学習用の特徴量(x)
   function features(p, prog, wet, distance) {
     const c = p.playerCode;
-    const hist = (prog.latest10[c] || []).filter((r) => r.raceTime);
+    const hist = (prog.latest10[c] || []).filter((r) => num(r.raceTime) > 0);  // 失格・落車などは "0.000" で入る
     const s90 = prog.stats90[c] || {}, w = prog.win[c] || {}, r180 = prog.rate180[c] || {};
     const same = hist.filter((r) => (isWet(r.situationCode) || Number(r.situationCode) === 5) === wet);  // 過去走の斑は湿の側 (良のタイムに混ぜない)
     const trial = num(p.trialRunTime);
@@ -213,7 +213,9 @@
     const players = prog.players.filter((p) => !p.absent);
     const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)), wet);
     const mlp = marketLogP(players, race.odds);
-    const C = mlp ? COEF.withMkt : COEF.noMkt;
+    // 湿走路は試走より湿の得意さが効くので、オッズなしの予想は湿だけで学んだ重みを使う (オッズありでは差がなかった)
+    const NO = (wet && COEF.noMktWet) || COEF.noMkt;
+    const C = mlp ? COEF.withMkt : NO;
     const keys = Object.keys(C.beta);
     const Z = standardize(feats, keys.filter((k) => k !== "mkt"));
     const sharp = S.sharpness / 100;
@@ -231,8 +233,8 @@
     const winP = softmax(u);
 
     // 自分の予想だけの勝率 (オッズを使わない係数)
-    const Zn = standardize(feats, Object.keys(COEF.noMkt.beta));
-    const modelP = softmax(players.map((_, i) => sharp * Object.entries(COEF.noMkt.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0) + sharp * (spN[i].pos * S.w.pos + spN[i].record * S.w.record) / 100));
+    const Zn = standardize(feats, Object.keys(NO.beta));
+    const modelP = softmax(players.map((_, i) => sharp * Object.entries(NO.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0) + sharp * (spN[i].pos * S.w.pos + spN[i].record * S.w.record) / 100));
     const marketP = mlp ? mlp.map(Math.exp) : null;
 
     // バー表示用: 各まとまりの寄与をレース内で標準化

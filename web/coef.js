@@ -41,6 +41,30 @@
       "outBehindIn": -0.0674
     }
   },
+  "noMktWet": {
+    "races": 7301,
+    "beta": {
+      "pred": 0.1685,
+      "cond": 0.2209,
+      "recent": 0.1713,
+      "trial": 0.7523,
+      "hc": -0.3437,
+      "apt": 0.1566,
+      "r1": 0.1282,
+      "age": -0.0792,
+      "blk10": -0.2035,
+      "blk20": -0.0452,
+      "slot": 0.1173,
+      "stFront": 0.0039,
+      "nLine": 0.031,
+      "free": -0.0325,
+      "pSt": 0.0637,
+      "pCatch": 0.0068,
+      "pWet": 0.3581,
+      "catchBlk": 0.0874,
+      "outBehindIn": -0.0134
+    }
+  },
   "combo": {
     "rtw": {
       "a": 0.9,

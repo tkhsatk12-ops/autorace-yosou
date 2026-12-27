@@ -478,7 +478,7 @@ function render() {
   h += `<nav class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${view.tab === k}">${l}</button>`).join("")}</nav>`;
   const head = h; h = "";
 
-  h += startDiagram(out);
+  h += orderSection(out, trialDone) + startDiagram(out);
   // 予想コメント (結論は上のカードと同じなので省く)
   if (ad) h += `<section><dl class="cm">${ad.lines.filter((l) => l.k !== "結論").map((l) =>
     `<dt>${esc(l.k)}</dt><dd>${esc(l.t)}</dd>`).join("")}</dl></section>`;
@@ -515,7 +515,7 @@ function render() {
     }
     return row;
   }).join("");
-  h += `</tbody></table><p class="note">1着確率＝このレースで1着になる確率（アプリの予想・全員で100%）。行をタップで詳細。オレンジ文字はメンバー最速。</p></section>`;
+  h += `</tbody></table><p class="note">1着確率＝このレースで1着になる確率（オッズも入れたアプリの予想・全員で100%）。行をタップで詳細。オレンジ文字はメンバー最速。</p></section>`;
 
   const pL = h; h = "";
 
@@ -554,6 +554,16 @@ function render() {
   h = head + ({ yosou: pY + h, list: pL, bets: pB, safe: pS }[view.tab] || "");
   h += `<p class="note">データ: オートレース公式（${esc((race.fetchedAt || "").replace("T", " ").slice(5, 16))} 取得）。予想は参考です。</p>`;
   $("content").innerHTML = h;
+}
+
+// 着順予想: オッズ以外の全部の要素で出した勝率 (modelP) の高い順。1着確率はオッズ込みの1種類だけを画面に出す
+function orderSection(out, trialDone) {
+  const l = out.riders.slice().sort((a, b) => b.modelP - a.modelP), t = wins(race.result, "rt3")[0], k = out.wet ? "湿" : "良";
+  return `<section><h3>着順予想<small>オッズは使わない${trialDone ? "" : "・試走前の仮"}</small></h3><table class="bets"><thead><tr><th>予想</th><th style="text-align:left">選手</th><th>試走</th><th>ST</th><th>${k}の<br>2着内</th>${t ? "<th>結果</th>" : ""}</tr></thead><tbody>${l.map((r, i) => {
+    const n = t ? t.slice(0, 3).indexOf(r.carNo) : -1, c = out.wet ? r.f.wetRate : r.f.goodRate;
+    return `<tr class="${n >= 0 && n === i ? "hit" : ""}"><td><b>${i + 1}着</b></td><td style="text-align:left">${car(r.carNo)} ${esc(r.name)}</td><td class="n">${fx(r.f.trial, 2)}</td><td class="n">${fx(r.f.st, 2)}</td><td class="n">${c === null ? "-" : fx(c, 0) + "%"}</td>${t ? `<td class="n">${n >= 0 ? n + 1 + "着" : "-"}</td>` : ""}</tr>`;
+  }).join("")}</tbody></table>
+    <p class="note">試走・ST・近況・ハンデ・コース取り・${k}走路の成績など、オッズ以外の要素を全部入れた順位です。印（◎○▲△）と1着確率はオッズも入れて出すので、順番が違うことがあります。${k}の2着内＝直近180日に${k}走路で2着以内に入った割合。</p></section>`;
 }
 
 // 大穴枠 (お楽しみ)
