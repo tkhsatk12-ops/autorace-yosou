@@ -201,6 +201,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 .rv td{padding:7px 3px;border-top:1px solid var(--line);text-align:center;white-space:nowrap}
 .rv td:first-child,.rv th:first-child{text-align:left}
 .rv tr[data-r]{cursor:pointer}
+.rv .pts{display:block;font-size:10px;color:var(--mute);line-height:1.2}
 .rv .car{width:20px;height:20px;font-size:12px}
 .jb{display:block;font:700 9.5px "Noto Sans JP";font-style:normal;border-radius:3px;padding:0 3px;width:fit-content;margin-top:1px}
 .jb.buy{background:#1fae5c;color:#fff}.jb.skip{background:light-dark(#fde3e1,#5a2b2b);color:light-dark(#8f1d16,#ffb3ad)}.jb.either{color:var(--mute)}
@@ -315,12 +316,13 @@ async function drawReview() {
   }
   const bud = settings.budget || 1000;
   const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0, ac: 0, ar: 0, ah: 0 };
+  const yen = (n) => (n >= 0 ? "+" : "−") + Math.abs(n).toLocaleString();
   const rows = rs.map((race) => {
     const out = predOf(race), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
     const e2 = A.exactaPicks(out).slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
-    const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
+    const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? (sh.amount / 100) * (view.sb === "rtw" ? pay2 : pay3) : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
     const jd = A.judge(out, race.grade), skip = jd.k !== "buy";
     T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
@@ -334,7 +336,7 @@ async function drawReview() {
     const JL = { buy: '<i class="jb buy">狙い</i>', skip: '<i class="jb skip">見送</i>', either: '<i class="jb either">△</i>', wait: "" };
     return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R${JL[jd.k]}</td><td>${combo(race.result.rt3[0] ? race.result.rt3[0].slice(0, 3) : race.result.rtw[0].slice(0, 2))}</td>
       <td>${car(out.ranked[0].carNo)}</td><td>${mark(e2)}</td><td>${mark(e3)}</td>
-      <td class="n">${s ? (sh ? `<span class="ok">+${(sp - s.total).toLocaleString()}</span>` : `<span class="ng">−${s.total.toLocaleString()}</span>`) : "-"}</td></tr>`;
+      <td class="n">${s ? `<span class="${sh && sp >= s.total ? "ok" : "ng"}">${yen(sh ? sp - s.total : -s.total)}</span><small class="pts">${s.bets.length}点${sh ? "・的中" : ""}</small>` : "-"}</td></tr>`;
   });
   const roi = (r, c) => (c ? Math.round((r / c) * 100) + "%" : "-");
   const net = T.rs - T.cs;
@@ -343,6 +345,7 @@ async function drawReview() {
     <tbody>${rows.join("")}</tbody></table>
     <div class="rvsum"><div>2連単3点<b>${T.h2}/${T.n}R的中</b>回収率${roi(T.r2, T.c2)}</div><div>3連単5点<b>${T.h3}/${T.n}R的中</b>回収率${roi(T.r3, T.c3)}</div>
     <div>負けない買い方<b class="${net >= 0 ? "ok" : ""}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b>${T.hs}/${T.n}的中</div></div>
+    <p class="note">「負けない」は左の3連単5点とは別の買い方で、もっと多くの組（各レースの点数を表示）に合計${bud.toLocaleString()}円を分けて買います。そのため、5点が×でも当たることがあります。金額は確定した払戻で計算しています。</p>
     <p class="note" style="color:var(--ink)">${T.pop3 / T.n < 0.35 ? "<b>今日は荒れ気味</b>：" : ""}人気上位3つの組で決まったのは${T.pop3}/${T.n}R（普段は約5割）。人気順に2連単3点を買った場合の回収率${roi(T.rm, T.c2)}。<b>狙い目の組だけ</b>買うと${T.nk}Rで回収率${roi(T.rk, T.ck)}。期待値90%以上の2連単を全部買うと${T.cn}点で回収率${roi(T.cr, T.cc)}。大穴枠は${T.ah}回的中・回収率${roi(T.ar, T.ac)}。</p>
     <p class="note">狙い目が当たるのは10レースに1回ほどで、過去（確定オッズ）も100%を超えたのは<b>3日に1日</b>、月単位で約6割。20連敗以上も珍しくないので、少額で長く続けて判断してください。</p>
     <p class="note">回収率＝払戻÷購入額（100%で損得なし、80%なら1,000円買って800円戻る）。結論カードの買い目を各100円、負けない買い方は今の予算・券種で買った場合。発走5分前に固定した予想で採点しています（固定する前のレースは確定オッズで計算し直した予想）。行をタップでそのレースへ。</p></details></section>`;
@@ -584,13 +587,14 @@ function safeSection(out) {
   const s = A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, view.sm, 1.1);
   if (!s) return h + `<p class="note">この予算・条件では、どれが当たってもプラスになる組み合わせが作れません。予算を増やすか、見送りがおすすめです。</p></section>`;
   const H = hitOf(race.result), sh = race.result ? s.bets.find((b) => isHit(b, H)) : null;
+  const rw = race.result && (view.sb === "rtw" ? race.result.rtw[0] : race.result.rt3[0]), net = (sh && rw ? (sh.amount / 100) * rw[view.sb === "rtw" ? 2 : 3] : 0) - s.total;  // 確定払戻
   // 金額は固定、払戻は最新オッズ (固定していないときは同じ)
   const pay = (b) => Math.floor(b.amount * (OD(b) || 0) / 10) * 10;
   const minNow = Math.min(...s.bets.map(pay)), neg = s.bets.filter((b) => pay(b) < s.total);
   h += `<table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
     `<tr class="${sh === b ? "hit" : ""}"><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(OD(b), 1)}${mv(b)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n ${pay(b) < s.total ? "minus" : ""}">${pay(b).toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>どれかが当たる確率<b>${pct(s.hitP, 0)}%</b></div>
-    ${race.result ? `<div>結果<b class="${sh ? "plus" : "minus"}">${sh ? "+" + (sh.payout - s.total).toLocaleString() : "−" + s.total.toLocaleString()}円</b></div>`
+    ${race.result ? `<div>結果<b class="${net >= 0 ? "plus" : "minus"}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b></div>`
       : minNow >= s.total ? `<div>当たれば最低<b class="plus">+${(minNow - s.total).toLocaleString()}円</b></div>`
       : `<div>当たっても最悪<b class="minus">−${(s.total - minNow).toLocaleString()}円</b></div>`}</div>
     ${neg.length && !race.result ? `<p class="verdict"><b>オッズが下がって損になる組があります</b>　${neg.map((b) => b.combo.join("-")).join("、")} は、今のオッズだと当たっても投資を下回ります。その組を減らすか、見送りも検討してください。</p>` : ""}
