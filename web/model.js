@@ -49,7 +49,7 @@
   // 1選手の 表示用の値(f) と 学習用の特徴量(x)
   function features(p, prog, wet, distance) {
     const c = p.playerCode;
-    const hist = (prog.latest10[c] || []).filter((r) => r.raceTime);
+    const hist = (prog.latest10[c] || []).filter((r) => num(r.raceTime) > 0);  // 失格・落車などは "0.000" で入る
     const s90 = prog.stats90[c] || {}, w = prog.win[c] || {}, r180 = prog.rate180[c] || {};
     const same = hist.filter((r) => (isWet(r.situationCode) || Number(r.situationCode) === 5) === wet);  // 過去走の斑は湿の側 (良のタイムに混ぜない)
     const trial = num(p.trialRunTime);
