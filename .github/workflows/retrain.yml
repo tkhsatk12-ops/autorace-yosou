@@ -67,6 +67,12 @@ jobs:
       - name: 学習し直し (安全装置つき)
         run: node tests/retrain.js hist/data --mode ${{ steps.m.outputs.mode }} --write | tee retrain.log
 
+      - name: 選手ごとの点数の答え合わせと更新 (悪化していれば自動で止める)
+        run: |
+          node tests/test_scores.js && node tests/scores.js hist/data --write > scores.log 2>&1 \
+            || { git checkout web/scores.js; echo "選手の点数の更新に失敗 (前回の値のまま)" >> scores.log; }
+          cat scores.log; cat scores.log >> retrain.log
+
       - name: 結果を保存
         run: |
           git config --global user.name "github-actions[bot]"
@@ -74,7 +80,7 @@ jobs:
           (cd hist && git add -A && git commit -qm "過去データ追加 $(TZ=Asia/Tokyo date +%F)" \
             && for i in 1 2 3 4; do git pull -q --rebase origin hist && git push -q origin HEAD:hist && break; sleep $((i * 10)); done \
             || echo "過去データの追加なし")
-          git add web/coef.js web/validation.js web/players.js
+          git add web/coef.js web/validation.js web/players.js web/scores.js
           if git diff --cached --quiet; then
             echo "モデルの変更なし"
             echo "CHANGED=0" >> "$GITHUB_ENV"

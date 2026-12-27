@@ -221,6 +221,7 @@ h3 small{font-size:12px;font-weight:400;color:var(--mute);margin-left:6px}
 <script src="coef.js"></script>
 <script src="players.js"></script>
 <script src="start_coef.js"></script>
+<script src="scores.js"></script>
 <script src="model.js"></script>
 <script src="advisor.js"></script>
 <script src="validation.js"></script>
@@ -614,6 +615,12 @@ function safeSection(out) {
   return h;
 }
 
+// 選手ごとの点数の、毎日の答え合わせ (tests/scores.js)
+function scoresNote() {
+  const s = window.YOSOU_SCORES, n = (k) => s.log.reduce((t, x) => t + x[k], 0);
+  if (!s || !s.log.length) return "";
+  return `<br>選手ごとの点数（詰まらせやすさ・人気以上に走るか）は${s.on ? "使用中" : "成績が悪いため自動で停止中"}。直近${s.log.length}日・${n(1)}レースの3連単5点の的中は、点数なし${n(4)}回・あり${n(5)}回。毎日更新し、直近60日で悪くなったら自動で止めます。`;
+}
 function validationSection() {
   const V = window.YOSOU_VALID;
   if (!V) return "";
@@ -621,7 +628,7 @@ function validationSection() {
     <p class="note" style="margin-top:8px">${esc(V.period)}の${esc(V.races)}レースで、当時のデータだけを使って予想し、実際の結果と答え合わせしました。</p>
     <table class="bets" style="margin-top:8px"><thead><tr><th></th><th>このアプリ</th><th>人気どおり</th></tr></thead><tbody>
     ${V.rows.map((r) => `<tr><td style="white-space:normal">${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td></tr>`).join("")}</tbody></table>
-    <p class="note">${V.notes.map(esc).join("<br>")}</p></details></section>`;
+    <p class="note">${V.notes.map(esc).join("<br>")}${scoresNote()}</p></details></section>`;
 }
 
 // 公式プロフィールの選手の特徴 (走法・スタート力など)
