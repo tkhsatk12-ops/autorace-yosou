@@ -237,11 +237,14 @@ let view = { tab: "yosou", bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p"
 const rcache = {};
 const jcache = {};  // レースごとの 狙い目/見送り 判定  // 結果が出たレースのデータ (もう変わらないので保存)
 const ck = (c) => c.join("-");
-const hitOf = (res) => ({
-  ex: res && res.rtw && res.rtw[0] ? res.rtw[0][0] + "-" + res.rtw[0][1] : null,
-  tri: res && res.rt3 && res.rt3[0] ? res.rt3[0].slice(0, 3).join("-") : null,
-});
-const isHit = (x, h) => ck(x.combo) === (x.combo.length === 2 ? h.ex : h.tri);
+const wins = (res, k) => ((res && res[k]) || []).filter((x) => x[0]);  // 同着なら2組以上、不成立 (0-0-0) なら空
+const isVoid = (res) => !!res && !wins(res, "rtw").length && !wins(res, "rt3").length;
+const hitOf = (res) => ({ ex: wins(res, "rtw").map((x) => ck(x.slice(0, 2))), tri: wins(res, "rt3").map((x) => ck(x.slice(0, 3))) });
+const isHit = (x, h) => (x.combo.length === 2 ? h.ex : h.tri).includes(ck(x.combo));
+// その組を100円買ったときの確定払戻 (外れは0)
+const payOf = (res, x) => { const n = x.combo.length, w = wins(res, n === 2 ? "rtw" : "rt3").find((y) => ck(y.slice(0, n)) === ck(x.combo)); return w ? w[n] : 0; };
+const safePay = (s, res) => s.bets.reduce((t, b) => t + (b.amount / 100) * payOf(res, b), 0);
+const resCombo = (res) => combo((wins(res, "rt3")[0] || wins(res, "rtw")[0]).slice(0, wins(res, "rt3").length ? 3 : 2));
 const BUDGETS = [500, 1000, 3000, 5000, 10000];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -277,13 +280,15 @@ async function getJSON(path) {
 async function loadIndex() {
   try { index = await getJSON(base + "index.json"); }
   catch (e) {
+    if (index) return;  // 一時的な通信失敗。今の表示のまま、次の更新で取り直す
+    if (e.message !== "404") { $("content").innerHTML = '<p class="empty">通信に失敗しました。30秒ごとに自動で読み直します。</p>'; return; }
     if (base === "data/") { base = "sample/"; sample = true; return loadIndex(); }
     $("content").innerHTML = '<p class="empty">データが読めませんでした。</p>'; return;
   }
   sample = sample || !!index.sample;
   $("upd").textContent = "更新 " + (index.updatedAt || "").replace("T", " ").slice(5, 16);
   const vs = index.venues || [];
-  if (!vs.length) { $("venues").innerHTML = ""; $("races").innerHTML = ""; $("content").innerHTML = '<p class="empty">本日の開催はありません。</p>'; return; }
+  if (!vs.length) { $("venues").innerHTML = ""; $("races").innerHTML = ""; $("review").innerHTML = ""; $("content").innerHTML = '<p class="empty">本日の開催はありません。</p>'; return; }
   if (!vs.find((v) => v.placeKey === cur.v)) cur.v = (vs.find((v) => v.races.some((r) => !r.done)) || vs[0]).placeKey;
   drawVenues();
   const v = vs.find((x) => x.placeKey === cur.v);
@@ -312,29 +317,31 @@ async function drawReview() {
   for (const r of done) {
     const path = `${base}${v.date}/${v.placeKey}/${r.raceNo}.json`;
     try { if (!rcache[path] || !rcache[path].result) rcache[path] = await getJSON(path); } catch (e) { continue; }
-    if (rcache[path].result) rs.push(rcache[path]);
+    if (rcache[path].result && !isVoid(rcache[path].result)) rs.push(rcache[path]);
   }
+  if (v.placeKey !== cur.v) return;  // 読み込み中に別の場へ切り替えた
+  if (!rs.length) { $("review").innerHTML = ""; return; }
   const bud = settings.budget || 1000;
   const T = { n: 0, c2: 0, r2: 0, h2: 0, c3: 0, r3: 0, h3: 0, cs: 0, rs: 0, hs: 0, pop3: 0, rm: 0, nk: 0, ck: 0, rk: 0, cc: 0, cr: 0, cn: 0, ac: 0, ar: 0, ah: 0 };
   const yen = (n) => (n >= 0 ? "+" : "−") + Math.abs(n).toLocaleString();
   const rows = rs.map((race) => {
     const out = predOf(race), h = hitOf(race.result);
-    const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
-    const e2 = A.exactaPicks(out).slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
+    const pay = (l) => l.reduce((t, x) => t + payOf(race.result, x), 0);
+    const p2 = pay(A.exactaPicks(out).slice(0, 3)), p3 = pay(out.trifecta.slice(0, 5)), e2 = p2 > 0, e3 = p3 > 0;
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
-    const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? (sh.amount / 100) * (view.sb === "rtw" ? pay2 : pay3) : 0;
+    const sh = s && s.bets.find((b) => isHit(b, h)), sp = s ? safePay(s, race.result) : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
     const jd = A.judge(out, race.grade), skip = jd.k !== "buy";
-    T.pop3 += (race.result.rtw[0] && race.result.rtw[0][3] <= 3) ? 1 : 0;
-    T.rm += mk.some((x) => isHit(x, h)) ? pay2 : 0;
-    if (!skip) { T.nk++; T.ck += jd.picks.length * 100; T.rk += jd.picks.some((x) => isHit(x, h)) ? pay2 : 0; }
-    { const an = A.longshots(out, 3); T.ac += an.length * 100; T.ar += an.some((x) => isHit(x, h)) ? pay3 : 0; T.ah += an.some((x) => isHit(x, h)) ? 1 : 0; }
-    { const ce = A.valueExacta(out); T.cc += ce.length * 100; T.cr += ce.some((x) => isHit(x, h)) ? pay2 : 0; T.cn += ce.length; }
-    T.n++; T.c2 += 300; T.r2 += e2 ? pay2 : 0; T.h2 += e2; T.c3 += 500; T.r3 += e3 ? pay3 : 0; T.h3 += e3;
+    T.pop3 += wins(race.result, "rtw").some((x) => x[3] <= 3) ? 1 : 0;
+    T.rm += pay(mk);
+    if (!skip) { T.nk++; T.ck += jd.picks.length * 100; T.rk += pay(jd.picks); }
+    { const an = A.longshots(out, 3); T.ac += an.length * 100; T.ar += pay(an); T.ah += an.some((x) => isHit(x, h)) ? 1 : 0; }
+    { const ce = A.valueExacta(out); T.cc += ce.length * 100; T.cr += pay(ce); T.cn += ce.length; }
+    T.n++; T.c2 += 300; T.r2 += p2; T.h2 += e2; T.c3 += 500; T.r3 += p3; T.h3 += e3;
     if (s) { T.cs += s.total; T.rs += sp; T.hs += !!sh; }
     const mark = (b) => (b ? '<span class="ok">◎</span>' : '<span class="ng">×</span>');
     const JL = { buy: '<i class="jb buy">狙い</i>', skip: '<i class="jb skip">見送</i>', either: '<i class="jb either">△</i>', wait: "" };
-    return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R${JL[jd.k]}</td><td>${combo(race.result.rt3[0] ? race.result.rt3[0].slice(0, 3) : race.result.rtw[0].slice(0, 2))}</td>
+    return `<tr data-r="${race.raceNo}"><td>${race.raceNo}R${JL[jd.k]}</td><td>${resCombo(race.result)}</td>
       <td>${car(out.ranked[0].carNo)}</td><td>${mark(e2)}</td><td>${mark(e3)}</td>
       <td class="n">${s ? `<span class="${sh && sp >= s.total ? "ok" : "ng"}">${yen(sh ? sp - s.total : -s.total)}</span><small class="pts">${s.bets.length}点${sh ? "・的中" : ""}</small>` : "-"}</td></tr>`;
   });
@@ -369,11 +376,16 @@ function drawRaces() {
 }
 
 async function loadRace() {
-  const v = index.venues.find((x) => x.placeKey === cur.v);
-  view.open = null;
-  if (!cur.r) { $("content").innerHTML = '<p class="empty">出走表がまだありません。</p>'; return; }
-  try { race = await getJSON(`${base}${v.date}/${v.placeKey}/${cur.r}.json`); }
-  catch (e) { $("content").innerHTML = '<p class="empty">このレースのデータがまだありません。</p>'; return; }
+  const v = index.venues.find((x) => x.placeKey === cur.v), no = cur.r;
+  const same = !!race && race.placeKey === v.placeKey && race.date === v.date && race.raceNo === no;  // 自動更新 (開いている詳細はそのまま)
+  if (!no) { $("content").innerHTML = '<p class="empty">出走表がまだありません。</p>'; return; }
+  let j = null;
+  try { j = await getJSON(`${base}${v.date}/${v.placeKey}/${no}.json`); } catch (e) {}
+  if (cur.v !== v.placeKey || cur.r !== no) return;  // 読み込み中に別のレースへ切り替えた
+  if (!j) { if (!same) $("content").innerHTML = '<p class="empty">このレースのデータがまだありません。</p>'; return; }
+  race = j;
+  if (!same) view.open = null;
+  else if (document.activeElement?.id === "budget") return;  // 予算の入力中は描き直さない
   render();
 }
 
@@ -437,7 +449,7 @@ function render() {
 
   const ad = A.advise(out);
   h += `<div class="rh"><h2>${esc(trim(race.placeName))} ${race.raceNo}R</h2>${postBadge()}
-    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}・${out.distance}m・${od ? (lock && !race.result ? "予想は" + esc(hm(lock.lockedAt)) + "で固定・オッズ" + esc((race.odds.updatedAt || "").slice(11, 16)) + oddsAge(race.odds.updatedAt) : od.final ? "確定オッズ" + (lock ? "（予想は" + esc(hm(lock.lockedAt)) + "で固定）" : "") : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
+    <p><span class="${out.wet ? "wet" : ""}">${esc(sit)}走路</span>${race.grade && race.grade !== "普通開催" ? "・<b>" + esc(race.grade) + "</b>" : ""}${race.raceName ? "・" + esc(race.raceName) : ""}${race.distance ? "・" + race.distance + "m" : ""}・${od ? (lock && !race.result ? "予想は" + esc(hm(lock.lockedAt)) + "で固定・オッズ" + esc((race.odds.updatedAt || "").slice(11, 16)) + oddsAge(race.odds.updatedAt) : od.final ? "確定オッズ" + (lock ? "（予想は" + esc(hm(lock.lockedAt)) + "で固定）" : "") : out.hasMarket ? "オッズ" + esc((od.updatedAt || "").slice(11, 16)) + oddsAge(od.updatedAt) : "オッズ集計中") : "オッズ未発売"}${trialDone ? "" : "・試走前"}</p></div>`;
 
   // 結論
   const top = out.ranked.slice(0, 4);
@@ -447,9 +459,9 @@ function render() {
   const H = hitOf(race.result);
   const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(OD(x), 1) + "倍" + mv(x) : "当たる" + pct(x.p, 0) + "%"}</small></span>`;
   const R = race.result;
-  const resLine = R && (R.rt3[0] || R.rtw[0]) ? `<div class="res"><b>結果</b>${combo(R.rt3[0] ? R.rt3[0].slice(0, 3) : R.rtw[0].slice(0, 2))}
-    ${R.rtw[0] ? `<span>2連単 <b>${R.rtw[0][2].toLocaleString()}円</b>${R.rtw[0][3] ? "（" + R.rtw[0][3] + "人気）" : ""}</span>` : ""}
-    ${R.rt3[0] ? `<span>3連単 <b>${R.rt3[0][3].toLocaleString()}円</b>${R.rt3[0][4] ? "（" + R.rt3[0][4] + "人気）" : ""}</span>` : ""}</div>` : "";
+  const payLine = (k, n, label) => wins(R, k).map((x) => `<span>${label}${wins(R, k).length > 1 ? " " + ck(x.slice(0, n)) : ""} <b>${x[n].toLocaleString()}円</b>${x[n + 1] ? "（" + x[n + 1] + "人気）" : ""}</span>`).join("");
+  const resLine = !R ? "" : isVoid(R) ? `<div class="res"><b>結果</b><span>レース不成立（返還）</span></div>`
+    : `<div class="res"><b>結果</b>${resCombo(R)}${payLine("rtw", 2, "2連単")}${payLine("rt3", 3, "3連単")}</div>`;
   const J = A.judge(out, race.grade);
   if (!race.result) jcache[`${race.date}/${race.placeKey}/${race.raceNo}`] = J;
   const ICON = { buy: "◎", skip: "✕", either: "△", wait: "…" };
@@ -534,7 +546,7 @@ function render() {
   if (od) {
     const e = od.expect || {};
     const line = (a) => (a && a.length ? a.map(esc).join("　") : "-");
-    h += `<section><details><summary>公式予想・人気</summary><dl class="ref" style="margin-top:10px">
+    h += `<section><details id="refd" ${view.ref ? "open" : ""}><summary>公式予想・人気</summary><dl class="ref" style="margin-top:10px">
       <dt>3連単人気</dt><dd class="n">${(od.pop3 || []).slice(0, 5).map((p) => `${esc(p.no1)}-${esc(p.no2)}-${esc(p.no3)} <small>${esc(p.odds)}</small>`).join("　") || "-"}</dd>
       <dt>晴予想</dt><dd class="n">${line(e.sunny)}</dd><dt>雨予想</dt><dd class="n">${line(e.rain)}</dd><dt>AI予想</dt><dd class="n">${line(e.ai)}</dd></dl></details></section>`;
   }
@@ -554,7 +566,7 @@ function anaSection(ana) {
 
 // 予想を固定したあとも、狙い目の組が今のオッズでまだ条件を満たすかを出す (判定そのものは変えない)
 function nowCheck(J) {
-  if (J.k !== "buy" || !live()) return "";
+  if (J.k !== "buy" || !live() || race.odds.final) return "";  // 確定オッズ = もう買えない
   const now = Object.fromEntries(A.valueExacta(M.predict(race, settings)).map((x) => [x.combo.join("-"), x.ev]));
   const t = J.picks.map((x) => {
     const k = x.combo.join("-"), v = now[k], ok = v >= 1;
@@ -586,13 +598,13 @@ function safeSection(out) {
     <div class="seg"><button data-sm="p" aria-pressed="${view.sm === "p"}">当たりやすさ重視</button><button data-sm="ev" aria-pressed="${view.sm === "ev"}">回収重視</button></div></div>`;
   const s = A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, view.sm, 1.1);
   if (!s) return h + `<p class="note">この予算・条件では、どれが当たってもプラスになる組み合わせが作れません。予算を増やすか、見送りがおすすめです。</p></section>`;
-  const H = hitOf(race.result), sh = race.result ? s.bets.find((b) => isHit(b, H)) : null;
-  const rw = race.result && (view.sb === "rtw" ? race.result.rtw[0] : race.result.rt3[0]), net = (sh && rw ? (sh.amount / 100) * rw[view.sb === "rtw" ? 2 : 3] : 0) - s.total;  // 確定払戻
+  const H = hitOf(race.result);
+  const net = isVoid(race.result) ? 0 : safePay(s, race.result) - s.total;  // 確定払戻
   // 金額は固定、払戻は最新オッズ (固定していないときは同じ)
   const pay = (b) => Math.floor(b.amount * (OD(b) || 0) / 10) * 10;
   const minNow = Math.min(...s.bets.map(pay)), neg = s.bets.filter((b) => pay(b) < s.total);
   h += `<table class="bets"><thead><tr><th>組番</th><th>当たる<br>確率</th><th>オッズ</th><th>金額</th><th>払戻</th></tr></thead><tbody>${s.bets.map((b) =>
-    `<tr class="${sh === b ? "hit" : ""}"><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(OD(b), 1)}${mv(b)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n ${pay(b) < s.total ? "minus" : ""}">${pay(b).toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    `<tr class="${isHit(b, H) ? "hit" : ""}"><td>${combo(b.combo)}</td><td class="n">${pct(b.p)}%</td><td class="n">${fx(OD(b), 1)}${mv(b)}</td><td class="n"><b>${b.amount.toLocaleString()}</b></td><td class="n ${pay(b) < s.total ? "minus" : ""}">${pay(b).toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <div class="big3"><div>投資<b>${s.total.toLocaleString()}円</b></div><div>どれかが当たる確率<b>${pct(s.hitP, 0)}%</b></div>
     ${race.result ? `<div>結果<b class="${net >= 0 ? "plus" : "minus"}">${net >= 0 ? "+" : "−"}${Math.abs(net).toLocaleString()}円</b></div>`
       : minNow >= s.total ? `<div>当たれば最低<b class="plus">+${(minNow - s.total).toLocaleString()}円</b></div>`
@@ -741,9 +753,9 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.sb) { view.sb = b.dataset.sb; render(); drawReview(); }
   else if (b.dataset.sm) { view.sm = b.dataset.sm; render(); }
   else if (b.dataset.bud) { settings.budget = Number(b.dataset.bud); save(); render(); drawReview(); }
-  else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); }
+  else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); drawReview(); }
 });
-document.addEventListener("toggle", (e) => { if (e.target.id === "rvd") view.rvOpen = e.target.open; }, true);
+document.addEventListener("toggle", (e) => { if (e.target.id === "rvd") view.rvOpen = e.target.open; else if (e.target.id === "refd") view.ref = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (e.target.id !== "budget") return;
   const v = Math.max(100, Math.round(Number(e.target.value) / 100) * 100 || 1000);

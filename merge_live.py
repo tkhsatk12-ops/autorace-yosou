@@ -32,8 +32,10 @@ def main():
                 if old is None:
                     fetch.write_json(out, race)
                     added += 1
-                elif race.get("oddsPre") and not old.get("oddsPre"):
-                    old["oddsPre"] = race["oddsPre"]
+                elif any(race.get(k) and not old.get(k) for k in ("oddsPre", "oddsLock")):
+                    for k in ("oddsPre", "oddsLock"):
+                        if race.get(k) and not old.get(k):
+                            old[k] = race[k]
                     fetch.write_json(out, old)
                     merged += 1
     print(f"当日データから追加 {added}レース / 締切前オッズを追記 {merged}レース")

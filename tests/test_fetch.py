@@ -66,5 +66,16 @@ fetch.lock_check(T(4), today, r); assert r["oddsLock"]["tns"] == {"1": "2.0"} an
 r["odds"] = {"final": False, "tns": {"1": "3.0"}}
 fetch.lock_check(T(2), today, r); assert r["oddsLock"]["tns"] == {"1": "2.0"}   # 一度固定したら変えない
 r2 = {"raceNo": 4, "odds": {"final": False}}; fetch.lock_check(T(1), today, r2); assert "oddsLock" not in r2  # 今のレース以外は触らない
+# 今のレースが先へ進んだあとに出走表を取り直しても、距離とレース名は消えない
+fetch.Client = Mock2; cur["o"] = O_pre; H0 = HOLD["body"]["today"][0]; H0["nowRaceNo"] = 9
+sys.argv = ["fetch.py", "--out", out]; fetch.main()
+r8 = json.load(open(os.path.join(out, "2026-12-21/iizuka/8.json"), encoding="utf-8"))
+assert r8["distance"] == 3100 and r8["raceName"] == "予選"
+# 1場の取得に失敗しても、その場は前回の内容で残る
+class Broken(Mock):
+    def post(self, *a, **k): raise OSError("x")
+fetch.Client = Broken; fetch.main()
+idx = json.load(open(os.path.join(out, "index.json"), encoding="utf-8"))
+assert idx["errors"] and [v["placeKey"] for v in idx["venues"]] == ["iizuka"]
 print("1回目リクエスト", n1, "/ 2回目", n2)
 print("OK")

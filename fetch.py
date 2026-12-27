@@ -269,7 +269,7 @@ def fetch_venue(cl, t, out):
                     "program": slim_program(res["body"]),
                     "odds": old.get("odds") if old else None,
                 }
-                for f in ("oddsPre", "oddsAt", "finalTried", "result", "oddsLock", "postTime"):  # 出走表の取り直しで消さない
+                for f in ("oddsPre", "oddsAt", "finalTried", "result", "oddsLock", "postTime", "raceName", "distance"):  # 出走表の取り直しで消さない
                     if old and f in old:
                         race[f] = old[f]
         if race is None:
@@ -324,6 +324,7 @@ def main():
         return quick_odds(cl, args.out, args.quick)
     hold = cl.get("/race_info/XML/Hold/Today")
     venues, dates, errors = [], set(), []
+    prev = (load_json(os.path.join(args.out, "index.json")) or {}).get("venues") or []
     for t in (hold.get("body") or {}).get("today") or []:
         if str(t.get("cancelFlg")) != "0":
             continue
@@ -335,6 +336,8 @@ def main():
         except Exception as e:  # 1場の失敗で全体を止めない
             errors.append(f"{t.get('placeName')}: {e}")
             print("ERROR", t.get("placeName"), e, file=sys.stderr)
+            # 一時的な失敗でその場がアプリから消えないよう、前回の内容を残す
+            venues += [v for v in prev if v["placeKey"] == t.get("placeKey") and v.get("day") == t.get("paragraphday")]
     write_json(os.path.join(args.out, "index.json"), {
         "updatedAt": dt.datetime.now(JST).isoformat(timespec="seconds"),
         "venues": venues,
