@@ -494,7 +494,7 @@ function render() {
   h += out.ranked.map((r, i) => {
     const f = r.f, open = view.open === r.carNo;
     let row = `<tr class="r ${open ? "open" : ""}" data-c="${r.carNo}"><td class="m">${MARKS[i] || ""}</td><td>${car(r.carNo)}</td>
-      <td class="nm"><b>${esc(r.name)}</b>${aptBadge(r, out.wet)}${rainBadge(r)}<small>${esc(r.rank)}・${esc(r.lg)}${courseBadge(r)}</small></td>
+      <td class="nm"><b>${esc(r.name)}</b>${aptBadge(r)}<small>${esc(r.rank)}・${esc(r.lg)}${courseBadge(r)}</small></td>
       <td class="n">${r.handicap}</td><td class="n ${f.trial !== null && f.trial === bTrial ? "best" : ""}">${fx(f.trial, 2)}</td>
       <td class="n ${f.st !== null && f.st === bSt ? "best" : ""}">${fx(f.st, 2)}</td>
       <td class="w"><b>${pct(r.winP, 0)}</b>%<span><i style="width:${(r.winP / maxP) * 100}%"></i></span></td></tr>`;
@@ -697,26 +697,18 @@ function chRow(r) {
     <div>追い上げ力<b class="st">${stars(c.catch)}</b></div><div>独走力<b class="st">${stars(c.alone)}</b></div></div>`;
 }
 
-// 雨の得意・苦手: 天気や相手に関係なく、本人の直近180日の2着以内率 (湿 − 良) だけで付ける。走数が少ない分は通算成績に寄せる
-function rainOf(r) {
+// 今日の走路が得意か: 本人の直近180日の2着以内率 (湿 − 良) だけで決める (相手とは比べない)。走数が少ない分は通算成績に寄せる
+// 風は良と同じ傾向。斑は湿・良どちらの得意とも関係がなかったので出さない
+function aptBadge(r) {
+  const dir = { 0: -1, 2: -1, 1: 1 }[race.situationCode];
+  if (!dir) return "";
   const P = race.program, q = P.players.find((x) => x.carNo === r.carNo), k = q && q.playerCode;
-  const z = (P.rate180 || {})[k] || {}, wet = z.wetTrackOdds || {}, good = z.goodTrackOdds || {};
-  const n = wet.runCount || 0, pr = parseFloat(((P.win || {})[k] || {}).rate2), prior = pr >= 0 ? pr : 25;
+  const z = (P.rate180 || {})[k] || {}, wetR = z.wetTrackOdds || {}, goodR = z.goodTrackOdds || {};
+  if ((wetR.runCount || 0) < 5) return "";
+  const pr = parseFloat(((P.win || {})[k] || {}).rate2), prior = pr >= 0 ? pr : 25;
   const shr = (o) => { const v = parseFloat(o.rate2), c = o.runCount || 0; return v >= 0 ? (v * c + prior * 10) / (c + 10) : prior; };
-  const d = shr(wet) - shr(good);
-  return n >= 5 ? (d >= 12 ? 1 : d <= -12 ? -1 : 0) : 0;
-}
-function rainBadge(r) {
-  const k = rainOf(r);
-  return k ? `<span class="apt rain ${k < 0 ? "ng" : ""}">☔雨${k > 0 ? "得意" : "苦手"}</span>` : "";
-}
-
-function aptBadge(r, wet) {
-  if (wet) return "";  // 雨の日は「☔雨得意/苦手」が同じ役目をする
-  const z = r.z.track, k = "良";
-  if (z >= 1) return `<span class="apt">${k}得意</span>`;
-  if (z <= -1) return `<span class="apt ng">${k}苦手</span>`;
-  return "";
+  const d = (shr(wetR) - shr(goodR)) * dir;
+  return Math.abs(d) < 12 ? "" : `<span class="apt ${d < 0 ? "ng" : ""}">${dir > 0 ? "☔湿" : "良"}${d > 0 ? "得意" : "苦手"}</span>`;
 }
 
 function slider(id, label, val, min, max, step) {
