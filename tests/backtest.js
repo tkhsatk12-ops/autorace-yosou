@@ -36,7 +36,7 @@ function loadRaces(dir) {
   let found = 0;
   for (const r of races) {
     const L = look.get(`${r.date}|${norm(r.placeName)}|${r.raceNo}`);
-    r.situationCode = L ? L.sit : 0;
+    r.situationCode = L ? L.sit : r.situationCode ?? 0;
     r._sitKnown = !!L;
     if (L) found++;
     const ab = new Set((r.result.absent || []).map((x) => Number(x.carNo ?? x)));

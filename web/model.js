@@ -7,6 +7,8 @@
   // 選手の特徴 (公式プロフィール: 走法・スタート力・追い上げ力・湿走路)。無くても動く
   let PLAYERS = {};
   try { PLAYERS = ((typeof module !== "undefined" && module.exports) ? require("./players.js") : root.YOSOU_PLAYERS) || {}; } catch (e) { PLAYERS = {}; }
+  // 選手ごとの点数 (毎日 tests/scores.js が更新)。検証で未来の成績が混ざらないよう、Node では setScores で渡したときだけ使う
+  let SCORES = root.YOSOU_SCORES || null;
   const WET_CODES = [1]; // 1:湿走路。5:斑走路は良と同じ扱い (2021〜26年 3,272レースで、湿扱いより毎年よく当たった)
   const SITUATION = { 0: "良", 1: "湿", 2: "風", 3: "オイル", 4: "荒", 5: "斑" };
 
@@ -154,6 +156,17 @@
     return rows;
   }
 
+  // 点数の効き: pos = 前の列にいる人数と、その選手たちの「後ろを詰まらせやすさ」、record = 人気以上に走る選手か
+  function scoreParts(players, w) {
+    const g = (p) => SCORES.r[String(p.playerCode)] || [0, 0, 0, 0];
+    return players.map((p) => {
+      if (!SCORES || !SCORES.on) return { pos: 0, record: 0 };
+      const ahead = players.filter((q) => (q.handicap || 0) < (p.handicap || 0)), k = SCORES.w[w], o = g(p);
+      const jam = ahead.reduce((s, q) => s + g(q)[2] / (g(q)[3] + 150), 0);  // 人数が少ない選手は0に寄せる
+      return { pos: k[0] * ahead.length / 3 + k[2] * 10 * jam, record: k[1] * 10 * o[0] / (o[1] + 50) };
+    });
+  }
+
   // レース内で標準化 (欠損は平均扱い=0)
   function standardize(rows, feats) {
     const Z = rows.map(() => ({}));
@@ -208,9 +221,11 @@
     const sharp = S.sharpness / 100;
 
     // まとまりごとの寄与と合計スコア
+    const sp = scoreParts(players, mlp ? "mk" : "no"), spN = scoreParts(players, "no");
     const contrib = players.map((_, i) => {
       const g = Object.fromEntries(FACTORS.map((fa) => [fa.key, 0]));
       for (const k of keys) if (k !== "mkt" && GROUP[k]) g[GROUP[k]] += C.beta[k] * Z[i][k] * (S.w[GROUP[k]] / 100);
+      for (const k in sp[i]) g[k] += sp[i][k] * (S.w[k] / 100);
       return g;
     });
     const own = contrib.map((g) => Object.values(g).reduce((a, b) => a + b, 0));
@@ -219,7 +234,7 @@
 
     // 自分の予想だけの勝率 (オッズを使わない係数)
     const Zn = standardize(feats, Object.keys(NO.beta));
-    const modelP = softmax(players.map((_, i) => sharp * Object.entries(NO.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0)));
+    const modelP = softmax(players.map((_, i) => sharp * Object.entries(NO.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0) + sharp * (spN[i].pos * S.w.pos + spN[i].record * S.w.record) / 100));
     const marketP = mlp ? mlp.map(Math.exp) : null;
 
     // バー表示用: 各まとまりの寄与をレース内で標準化
@@ -306,7 +321,9 @@
   }
   const setStartCoef = (c) => { START_COEF = c; };
 
-  const api = { startX, startPredict, setStartCoef, START_FEATS, activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
+  const setScores = (s) => { SCORES = s; };
+
+  const api = { setScores, startX, startPredict, setStartCoef, START_FEATS, activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouModel = api;
 })(typeof window !== "undefined" ? window : globalThis);
