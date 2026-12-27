@@ -558,9 +558,9 @@ function render() {
 // 着順予想: オッズを使わない勝率 (modelP) の高い順
 function orderSection(out, trialDone) {
   const l = out.riders.slice().sort((a, b) => b.modelP - a.modelP), t = wins(race.result, "rt3")[0];
-  return `<section><h3>着順予想<small>オッズは使わない${trialDone ? "" : "・試走前の仮"}</small></h3><table class="bets"><thead><tr><th>予想</th><th>選手</th><th>試走</th><th>1着確率</th>${t ? "<th>結果</th>" : ""}</tr></thead><tbody>${l.map((r, i) => {
+  return `<section><h3>着順予想<small>オッズは使わない${trialDone ? "" : "・試走前の仮"}</small></h3><table class="bets"><thead><tr><th>予想</th><th style="text-align:left">選手</th><th>試走</th><th>1着確率</th>${t ? "<th>結果</th>" : ""}</tr></thead><tbody>${l.map((r, i) => {
     const k = t ? t.slice(0, 3).indexOf(r.carNo) : -1;
-    return `<tr class="${k >= 0 && k === i ? "hit" : ""}"><td><b>${i + 1}着</b></td><td>${car(r.carNo)} ${esc(r.name)}</td><td class="n">${fx(r.f.trial, 2)}</td><td class="n">${pct(r.modelP, 0)}%</td>${t ? `<td class="n">${k >= 0 ? k + 1 + "着" : "-"}</td>` : ""}</tr>`;
+    return `<tr class="${k >= 0 && k === i ? "hit" : ""}"><td><b>${i + 1}着</b></td><td style="text-align:left">${car(r.carNo)} ${esc(r.name)}</td><td class="n">${fx(r.f.trial, 2)}</td><td class="n">${pct(r.modelP, 0)}%</td>${t ? `<td class="n">${k >= 0 ? k + 1 + "着" : "-"}</td>` : ""}</tr>`;
   }).join("")}</tbody></table>
     <p class="note">試走・ST・近況・ハンデなどだけで出した順位です。上のカードの印（◎○▲△）はオッズも入れているので、違うことがあります。本命が1着になる割合は、過去のレースでオッズなし約45%・オッズあり約48%（試走前は約35%）。</p></section>`;
 }
