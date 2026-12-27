@@ -318,7 +318,7 @@ async function drawReview() {
   const rows = rs.map((race) => {
     const out = predOf(race), h = hitOf(race.result);
     const pay2 = race.result.rtw[0] ? race.result.rtw[0][2] : 0, pay3 = race.result.rt3[0] ? race.result.rt3[0][3] : 0;
-    const e2 = out.exacta.slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
+    const e2 = A.exactaPicks(out).slice(0, 3).some((x) => isHit(x, h)), e3 = out.trifecta.slice(0, 5).some((x) => isHit(x, h));
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
     const sh = s && s.bets.find((b) => isHit(b, h)), sp = sh ? sh.payout : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
@@ -438,8 +438,8 @@ function render() {
 
   // 結論
   const top = out.ranked.slice(0, 4);
-  const ex = out.exacta.slice(0, 3), tri = out.trifecta.slice(0, 5);
-  const val = out.hasMarket ? valuePicks(out.exacta, 3) : [];
+  const ex = A.exactaPicks(out).slice(0, 3), tri = out.trifecta.slice(0, 5);
+  const val = out.hasMarket ? valuePicks(out.exacta, 3).filter((x) => !ex.some((y) => y.combo.join() === x.combo.join())) : [];
   const ana = A.longshots(out, 3);
   const H = hitOf(race.result);
   const bt = (x, cls = "") => `<span class="bt ${cls} ${race.result && isHit(x, H) ? "hit" : ""}">${combo(x.combo)}<small>${x.odds && out.hasMarket ? fx(OD(x), 1) + "倍" + mv(x) : "当たる" + pct(x.p, 0) + "%"}</small></span>`;
@@ -504,7 +504,7 @@ function render() {
   const pL = h; h = "";
 
   // 買い目
-  const list = view.bet === "rtw" ? out.exacta : out.trifecta;
+  const list = view.bet === "rtw" ? A.exactaPicks(out) : out.trifecta;
   const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
   const byP = view.sort === "p";
   const rows = (byP ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, Math.max(nPts, 1) + 5);
@@ -520,7 +520,7 @@ function render() {
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
   h += `</tbody></table><div class="sum"><span>${buy.length}点のどれかが当たる確率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>期待回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
-    <p class="note">当たる確率＝その組がそのまま決まる確率（アプリの予想）。妙味＝アプリの確率÷人気の確率（1より大きい緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
+    <p class="note">当たる確率＝その組がそのまま決まる確率${view.bet === "rtw" ? "（3連単と単勝のオッズから計算）。推奨順は、当たりやすさと、オッズの割の良さの両方を見た順です（過去約4.3万レースで上位3点の的中43%・回収率81%。100%は超えません）" : "（アプリの予想）"}。妙味＝アプリの確率÷人気の確率（1より大きい緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
 
   const pB = cheapSection(out, J) + h + anaSection(ana); h = "";
 
@@ -557,7 +557,7 @@ function nowCheck(J) {
     const k = x.combo.join("-"), v = now[k], ok = v >= 1;
     return `<span class="nc ${ok ? "ok" : "ng"}">${k}　今の期待値 ${v ? Math.floor(v * 100) + "%" : "90%未満"}　${ok ? "✓ 買い" : "✕ 見送り"}</span>`;
   }).join("");
-  return `<div class="ncs">${t}<small>買う直前に「✓ 買い」の組だけ買ってください（記録のある55レースからの見込みは、締切直前に選ぶと約102%、発走5分前のままだと約95%）。</small></div>`;
+  return `<div class="ncs">${t}<small>買う直前に「✓ 買い」の組だけ買ってください（記録のある70レースからの見込みは、「✓ 買い」の組だけだと約102%、発走5分前のまま全部買うと約94%）。</small></div>`;
 }
 
 function cheapSection(out, J) {

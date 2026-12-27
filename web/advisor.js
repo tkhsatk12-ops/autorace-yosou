@@ -91,14 +91,15 @@
 
     // 結論
     const overFav = out.hasMarket && fav.marketP !== null && fav.marketP - fav.modelP >= 0.1;
-    const ex3 = out.exacta.slice(0, 3).map((x) => x.combo.join("-")).join("、");
+    const best = exactaPicks(out);
+    const ex3 = best.slice(0, 3).map((x) => x.combo.join("-")).join("、");
     const tri = out.trifecta.slice(0, 5).map((x) => x.combo.join("-")).join("、");
-    const ex3hit = out.exacta.slice(0, 3).reduce((s, x) => s + x.p, 0);
+    const ex3hit = best.slice(0, 3).reduce((s, x) => s + x.p, 0);
     let concl;
     if (!out.hasMarket) concl = `${who(fav)}軸。2連単は ${ex3}。オッズ発表後に的中率を確認。`;
     else if (level === "混戦") concl = `混戦。過去の検証では混戦レースは回収率が低いので見送り推奨。買うなら2連単 ${ex3}。`;
     else concl = `${who(fav)}軸。2連単 ${ex3}（3点のどれかが当たる確率${pct(ex3hit)}）。3連単なら ${tri}。` +
-      (overFav && sec && !out.exacta.slice(0, 3).some((x) => x.combo[0] === sec.carNo && x.combo[1] === fav.carNo) ? `本命は人気しすぎなので裏の ${sec.carNo}-${fav.carNo} も押さえ。` : "");
+      (overFav && sec && !best.slice(0, 3).some((x) => x.combo[0] === sec.carNo && x.combo[1] === fav.carNo) ? `本命は人気しすぎなので裏の ${sec.carNo}-${fav.carNo} も押さえ。` : "");
     lines.push({ k: "結論", t: concl });
     return { level, lines };
   }
@@ -148,10 +149,10 @@
   // 12/26: 期待値で選ぶ形に変更。2連単の当たる確率は3連単オッズの合算でほぼ説明でき、単勝で少し補正すると一番よく合う。
   //   確率 ∝ (3連単の合算)^1.139 × (単勝から計算した1-2着の確率)^-0.11。期待値 = 確率×2連単オッズ。
   //   期待値1以上・確率3%以上・普通開催: 2021-23年 104% / 2024-26年 108%、全体107% (90%範囲 102〜112%)、対象レースの的中10.2%。
-  //   記録オッズ55レースからの見込みは、発走5分前に選ぶと約95%、締切直前に選ぶと約102%。
+  //   記録オッズ70レースからの見込みは、発走5分前に選ぶと約94%、5分前と締切直前の両方で満たす組だけだと約102% (98〜105%)。
   const EV_PICK = 1.0, EV_LIST = 0.9, P_MIN = 0.03;
   const GRADE = (g) => !!g && g !== "普通開催";
-  function valueExacta(out) {
+  function exactaProb(out) {
     const ex = out.exacta.filter((x) => x.odds), tr = out.trifecta.filter((x) => x.odds);
     if (!out.hasMarket || ex.length < out.exacta.length * 0.8 || tr.length < out.trifecta.length * 0.8) return [];
     const S3 = tr.reduce((s, x) => s + 1 / x.odds, 0), syn = {}, w = {};
@@ -164,8 +165,15 @@
       const m = Math.max((w[a] * w[b]) / Math.max(1 - w[a], 1e-9), 1e-7);
       Z += q[k] = Math.pow(Math.max(syn[k] || 0, 1e-7), 1.139) * Math.pow(m, -0.11);
     }
-    return ex.map((x) => { const pv = q[x.combo.join("-")] / Z; return { ...x, p: pv, ev: pv * x.odds }; })
-      .filter((x) => x.p >= P_MIN && x.ev >= EV_LIST).sort((a, b) => b.ev - a.ev);
+    return ex.map((x) => { const pv = q[x.combo.join("-")] / Z; return { ...x, p: pv, ev: pv * x.odds }; });
+  }
+  const valueExacta = (out) => exactaProb(out).filter((x) => x.p >= P_MIN && x.ev >= EV_LIST).sort((a, b) => b.ev - a.ev);
+  // 2連単のおすすめ順 (12/27から): 確率 × 期待値^2 の大きい順。オッズがそろうまではアプリの予想順。
+  //   上位3点を毎レース買った場合 (2021〜26年 約4.3万レース、過去の年だけで学習):
+  //   的中 40.6%→42.8%、回収率 69.9%→80.6% (人気順は 44.1%・69.2%)。発走5分前のオッズで選んでも見込みは約2ポイント減るだけ。
+  function exactaPicks(out) {
+    const l = exactaProb(out), s = (x) => x.p * x.ev * x.ev;
+    return l.length ? l.sort((a, b) => s(b) - s(a)) : out.exacta;
   }
   function judge(out, grade) {
     const j = judgeCore(out, grade);
@@ -209,7 +217,7 @@
     return out.trifecta.filter((x) => x.odds >= 100 && x.odds < 300).slice(0, n || 3);
   }
 
-  const api = { advise, safeBets, allocate, judge, valueExacta, cheapExacta, longshots };
+  const api = { advise, safeBets, allocate, judge, exactaPicks, valueExacta, cheapExacta, longshots };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);
