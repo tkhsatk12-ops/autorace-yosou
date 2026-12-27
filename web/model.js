@@ -200,7 +200,9 @@
     const players = prog.players.filter((p) => !p.absent);
     const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)), wet);
     const mlp = marketLogP(players, race.odds);
-    const C = mlp ? COEF.withMkt : COEF.noMkt;
+    // 湿走路は試走より湿の得意さが効くので、オッズなしの予想は湿だけで学んだ重みを使う (オッズありでは差がなかった)
+    const NO = (wet && COEF.noMktWet) || COEF.noMkt;
+    const C = mlp ? COEF.withMkt : NO;
     const keys = Object.keys(C.beta);
     const Z = standardize(feats, keys.filter((k) => k !== "mkt"));
     const sharp = S.sharpness / 100;
@@ -216,8 +218,8 @@
     const winP = softmax(u);
 
     // 自分の予想だけの勝率 (オッズを使わない係数)
-    const Zn = standardize(feats, Object.keys(COEF.noMkt.beta));
-    const modelP = softmax(players.map((_, i) => sharp * Object.entries(COEF.noMkt.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0)));
+    const Zn = standardize(feats, Object.keys(NO.beta));
+    const modelP = softmax(players.map((_, i) => sharp * Object.entries(NO.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0)));
     const marketP = mlp ? mlp.map(Math.exp) : null;
 
     // バー表示用: 各まとまりの寄与をレース内で標準化
