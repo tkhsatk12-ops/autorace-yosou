@@ -7,7 +7,7 @@
   // 選手の特徴 (公式プロフィール: 走法・スタート力・追い上げ力・湿走路)。無くても動く
   let PLAYERS = {};
   try { PLAYERS = ((typeof module !== "undefined" && module.exports) ? require("./players.js") : root.YOSOU_PLAYERS) || {}; } catch (e) { PLAYERS = {}; }
-  const WET_CODES = [1, 5]; // 1:湿走路 5:斑走路
+  const WET_CODES = [1]; // 1:湿走路。5:斑走路は良と同じ扱い (2021〜26年 3,272レースで、湿扱いより毎年よく当たった)
   const SITUATION = { 0: "良", 1: "湿", 2: "風", 3: "オイル", 4: "荒", 5: "斑" };
 
   // 画面のスライダー (%)。100 = 学習した値そのまま
@@ -28,7 +28,7 @@
     { key: "recent", label: "近況", feats: ["recent", "r2_10", "r3_10"], desc: "直近10走の着順と連対率" },
     { key: "record", label: "成績", feats: ["r1", "r2", "r3", "rank", "win90", "dev", "age", "mark"], desc: "通算の勝率・連対率、ランク、公式の印など" },
     { key: "start", label: "ST", feats: ["st"], desc: "平均スタートタイミング" },
-    { key: "track", label: "適性", feats: ["apt", "cond"], desc: "今日の走路状態（良 / 湿・斑）が得意か" },
+    { key: "track", label: "適性", feats: ["apt", "cond"], desc: "今日の走路状態（良・斑 / 湿）が得意か" },
     { key: "pos", label: "位置", feats: ["blk10", "blk20", "slot", "stFront", "nLine", "free", "outBehindIn"], desc: "ハンデ構成とスタート位置（前の選手とコースが被るか、そのときSTで前に出られるか、アウト走法でイン走法の真後ろか）" },
     { key: "char", label: "特徴", feats: ["pSt", "pCatch", "pWet", "catchBlk"], desc: "公式プロフィールの選手の特徴（スタート力・追い上げ力・湿走路の5段階）" },
   ];
@@ -51,7 +51,7 @@
     const c = p.playerCode;
     const hist = (prog.latest10[c] || []).filter((r) => r.raceTime);
     const s90 = prog.stats90[c] || {}, w = prog.win[c] || {}, r180 = prog.rate180[c] || {};
-    const same = hist.filter((r) => isWet(r.situationCode) === wet);
+    const same = hist.filter((r) => (isWet(r.situationCode) || Number(r.situationCode) === 5) === wet);  // 過去走の斑は湿の側 (良のタイムに混ぜない)
     const trial = num(p.trialRunTime);
 
     let gap = !wet && num(s90.goodTrackRaceAve) && num(s90.goodTrackTraialAve) ? num(s90.goodTrackRaceAve) - num(s90.goodTrackTraialAve) : null;
