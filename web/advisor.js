@@ -170,9 +170,11 @@
   const valueExacta = (out) => exactaProb(out).filter((x) => x.p >= P_MIN && x.ev >= EV_LIST).sort((a, b) => b.ev - a.ev);
   // 2連単のおすすめ順 (12/27から): 確率 × 期待値^2 の大きい順。オッズがそろうまではアプリの予想順。
   //   上位3点を毎レース買った場合 (2021〜26年 約4.3万レース、過去の年だけで学習):
-  //   的中 40.6%→42.8%、回収率 69.9%→80.6% (人気順は 44.1%・69.2%)。発走5分前のオッズで選んでも見込みは約2ポイント減るだけ。
+  //   的中 40.6%→43.3%、回収率 69.9%→79% (人気順は 44.1%・69.2%)。
+  //   売上が少ない時間帯は、まだ買われていないだけの高オッズ (490倍など) を割が良いと誤るので、
+  //   確率5%未満は後回し・期待値は110%で頭打ちにする。発走5分前のオッズで選んでも見込みは約2ポイント減るだけ。
   function exactaPicks(out) {
-    const l = exactaProb(out), s = (x) => x.p * x.ev * x.ev;
+    const l = exactaProb(out), s = (x) => (x.p >= 0.05 ? x.p * Math.min(x.ev, 1.1) ** 2 : x.p * 1e-3);
     return l.length ? l.sort((a, b) => s(b) - s(a)) : out.exacta;
   }
   function judge(out, grade) {
