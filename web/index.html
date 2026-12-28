@@ -203,6 +203,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px;margin:0}
 <script src="model.js"></script>
 <script src="advisor.js"></script>
 <script src="validation.js"></script>
+<script src="points.js"></script>
 <script>
 {
 const M = window.YosouModel;
@@ -210,8 +211,9 @@ const A = window.YosouAdvisor;
 const KEY = "autoYosouSettings.v2";
 const MARKS = ["◎", "○", "▲", "△"];
 let settings = load();
-let index = null, race = null, cur = { v: null, r: null }, base = "data/", sample = false;
+let index = null, race = null, points = null, cur = { v: null, r: null }, base = "data/", sample = false;
 let view = { tab: "yosou", bet: "rtw", sort: "m", open: null, sb: "rt3", sm: "p", rvOpen: false, set: false };
+const pair = {};  // トライアルのもう1レース (出走表と過去走だけ使うので読み直さない)
 const rcache = {};
 const jcache = {};  // レースごとの 狙い目/見送り 判定  // 結果が出たレースのデータ (もう変わらないので保存)
 const ck = (c) => c.join("-");
@@ -353,6 +355,12 @@ function drawRaces() {
   $("races").querySelector("[aria-pressed=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
+// 決定戦をかけたトライアルの得点。もう1つのトライアルの選手も合わせた16人で順位を出す
+async function trialPoints(v, j) {
+  const path = `${base}${v.date}/${v.placeKey}/${j.raceNo === 11 ? 12 : 11}.json`;
+  try { return YosouPoints.standings([j, pair[path] || (pair[path] = await getJSON(path))], v.date, v.day); } catch (e) { return null; }
+}
+
 async function loadRace() {
   const v = index.venues.find((x) => x.placeKey === cur.v), no = cur.r;
   const same = !!race && race.placeKey === v.placeKey && race.date === v.date && race.raceNo === no;  // 自動更新 (開いている詳細はそのまま)
@@ -361,7 +369,9 @@ async function loadRace() {
   try { j = await getJSON(`${base}${v.date}/${v.placeKey}/${no}.json`); } catch (e) {}
   if (cur.v !== v.placeKey || cur.r !== no) return;  // 読み込み中に別のレースへ切り替えた
   if (!j) { if (!same) $("content").innerHTML = '<p class="empty">このレースのデータがまだありません。</p>'; return; }
-  race = j;
+  const T = YosouPoints.isTrial(j, v) ? await trialPoints(v, j) : null;
+  if (cur.v !== v.placeKey || cur.r !== no) return;
+  race = j; points = T;
   if (!same) view.open = null;
   else if (document.activeElement?.id === "budget") return;  // 予算の入力中は描き直さない
   render();
@@ -479,7 +489,7 @@ function render() {
     }
     return row;
   }).join("");
-  h += `</tbody></table><p class="note">1着＝このレースで1着になる確率（オッズも入れた予想）。青緑の数字はメンバー最速。選手を押すと成績と近況が開きます。</p></section>` + startDiagram(out);
+  h += `</tbody></table><p class="note">1着＝このレースで1着になる確率（オッズも入れた予想）。青緑の数字はメンバー最速。選手を押すと成績と近況が開きます。</p></section>` + pointsSection(out) + startDiagram(out);
 
   const pY = h; h = "";
 
@@ -528,6 +538,17 @@ function orderSection(out, trialDone) {
     return `<tr class="${n >= 0 && n === i ? "hit" : ""}"><td><b>${i + 1}着</b></td><td class="l">${car(r.carNo)} ${esc(r.name)}</td><td class="n">${fx(r.f.trial, 2)}</td><td class="n">${fx(r.f.st, 2)}</td><td class="n">${c === null ? "-" : fx(c, 0) + "%"}</td>${t ? `<td class="n">${n >= 0 ? n + 1 + "着" : "-"}</td>` : ""}</tr>`;
   }).join("")}</tbody></table>
     <p class="note">試走・ST・近況・ハンデ・コース取り・${k}走路の成績など、オッズ以外の要素を全部入れた順位です。印（◎○▲△）と1着確率はオッズも入れて出すので、順番が違うことがあります。${k}の2着内＝直近180日に${k}走路で2着以内に入った割合。</p></section>`;
+}
+
+// 決定戦をかけた得点 (トライアルのときだけ)。予想の数字には入れない
+function pointsSection(out) {
+  if (!points) return "";
+  const S = { safe: '<span class="ok">決定</span>', in: "圏内", below: "圏外", out: '<span class="ng">脱落</span>' };
+  const l = points.list.filter((x) => x.raceNo === race.raceNo).sort((a, b) => b.pt - a.pt || a.carNo - b.carNo);
+  return `<section><h3>決定戦をかけた得点<small>このレースの前まで・残り${points.left}走</small></h3><table class="bets"><thead><tr><th>順位</th><th class="l">選手</th><th>着順</th><th>得点</th><th>境と<br>の差</th><th>立場</th></tr></thead><tbody>${l.map((x) =>
+    `<tr><td>${x.rank}位</td><td class="l">${car(x.carNo)} ${esc(out.riders.find((r) => r.carNo === x.carNo)?.name || "")}</td><td class="n">${x.orders.map((o) => esc(o || "-")).join(" ")}</td><td class="n"><b>${x.pt}</b></td><td class="n">${x.gap > 0 ? "+" : x.gap < 0 ? "−" : "±"}${Math.abs(x.gap)}</td><td>${S[x.state]}</td></tr>`).join("")}</tbody></table>
+    <p class="note">16人が4走して、得点の上位8人が決定戦に進みます（1着10・2着8・3着6・4着5・5着4・6着3・7着2・8着1点）。「境との差」は、圏内なら9位との差、圏外なら8位との差。違反の減点やフライングによる失権は入っていないので、公式の得点と違うことがあります。</p>
+    <p class="note">過去8年は、境目の選手が人気よりやや勝ち、余裕のある選手はやや負けていました。ただ偶然の範囲なので、予想の数字には入れていません。</p></section>`;
 }
 
 // 大穴枠 (お楽しみ)
