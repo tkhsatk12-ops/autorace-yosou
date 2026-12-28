@@ -93,7 +93,7 @@
     const overFav = out.hasMarket && fav.marketP !== null && fav.marketP - fav.modelP >= 0.1;
     const best = exactaPicks(out);
     const ex3 = best.slice(0, 3).map((x) => x.combo.join("-")).join("、");
-    const tri = out.trifecta.slice(0, 5).map((x) => x.combo.join("-")).join("、");
+    const tri = trifectaPicks(out).slice(0, 5).map((x) => x.combo.join("-")).join("、");
     const ex3hit = best.slice(0, 3).reduce((s, x) => s + x.p, 0);
     let concl;
     if (!out.hasMarket) concl = `${who(fav)}軸。2連単は ${ex3}。オッズ発表後に的中率を確認。`;
@@ -177,6 +177,22 @@
     const l = exactaProb(out), s = (x) => (x.p >= 0.05 ? x.p * Math.min(x.ev, 1.1) ** 2 : x.p * 1e-3);
     return l.length ? l.sort((a, b) => s(b) - s(a)) : out.exacta;
   }
+  // 3連単のおすすめ順 (12/29から): (1-2着の確率) × (その3着になる確率) × 期待値^2。3着の確率は3連単オッズと選手の3着に残りやすさ (COEF.third) から出す。
+  //   上位5点を毎レース買った場合 (2022〜26年 36,547レース、前2年だけで学習、確定オッズ):
+  //   的中 25.9%→30.1%、回収率 68.1%→71.2% (年別 71/74/73/69/69%、以前は 69/68/67/71/66%。2025年だけ下がった)。
+  function trifectaPicks(out) {
+    const M3 = typeof module !== "undefined" && module.exports ? require("./coef.js").third : root.YOSOU_COEF.third;
+    const p12 = Object.fromEntries(exactaProb(out).map((x) => [x.combo.join("-"), x.p])), u3 = Object.fromEntries(out.riders.map((r) => [r.carNo, r.u3])), rows = {};
+    if (!M3 || !Object.keys(p12).length) return out.trifecta;
+    out.trifecta.forEach((x) => { const k = x.combo[0] + "-" + x.combo[1]; if (p12[k]) (rows[k] = rows[k] || []).push(x); });
+    const l = Object.entries(rows).flatMap(([k, r]) => {
+      const lo = Math.min(...r.filter((x) => x.odds).map((x) => -Math.log(x.odds))) - 1;  // オッズなし = 一番売れていない組よりさらに低く
+      const w = r.map((x) => Math.exp(M3.mkt * (x.odds ? -Math.log(x.odds) : lo) + u3[x.combo[2]])), s = w.reduce((a, b) => a + b, 0);
+      return r.map((x, i) => { const p = s ? (p12[k] * w[i]) / s : 0; return { ...x, p, ev: x.odds ? p * x.odds : null }; });
+    });
+    const sc = (x) => (x.p >= 0.01 ? x.p * Math.min(x.ev || 0, 1.1) ** 2 : x.p * 1e-3);
+    return l.sort((a, b) => sc(b) - sc(a));
+  }
   function judge(out, grade) {
     const j = judgeCore(out, grade);
     // 試走前はオッズが薄く大きく動くので仮の判定 (試走タイムが入ってから確定)
@@ -219,7 +235,7 @@
     return out.trifecta.filter((x) => x.odds >= 100 && x.odds < 300).slice(0, n || 3);
   }
 
-  const api = { advise, safeBets, allocate, judge, exactaPicks, valueExacta, cheapExacta, longshots };
+  const api = { advise, safeBets, allocate, judge, exactaPicks, trifectaPicks, valueExacta, cheapExacta, longshots };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);

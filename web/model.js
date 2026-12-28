@@ -252,6 +252,9 @@
     const Zn = standardize(feats, Object.keys(NO.beta));
     const modelP = softmax(players.map((_, i) => sharp * Object.entries(NO.beta).reduce((s, [k, b]) => s + b * Zn[i][k] * (GROUP[k] ? S.w[GROUP[k]] / 100 : 1), 0) + sharp * (spN[i].pos * S.w.pos + spN[i].record * S.w.record) / 100));
     const marketP = mlp ? mlp.map(Math.exp) : null;
+    // 3着に残りやすさ (1着の強さとは別に学んだもの)。advisor.js の trifectaPicks が3連単オッズと合わせて使う
+    const T3 = COEF.third, Z3 = T3 ? standardize(feats, Object.keys(T3.beta)) : null;
+    const u3 = players.map((_, i) => (T3 ? T3.win * u[i] + Object.entries(T3.beta).reduce((s, [k, b]) => s + b * Z3[i][k], 0) : 0));
 
     // バー表示用: 各まとまりの寄与をレース内で標準化
     const z = {};
@@ -266,7 +269,7 @@
       handicap: p.handicap || 0, age: p.age, bike: p.bikeName, lg: (p.placeName || "").replace(/[\s　]+/g, ""),
       f: feats[i].f, x: feats[i].x, contrib: contrib[i],
       z: Object.fromEntries(FACTORS.map((fa) => [fa.key, z[fa.key][i]])),
-      score: u[i], modelP: modelP[i], marketP: marketP ? marketP[i] : null, winP: winP[i],
+      score: u[i], u3: u3[i], modelP: modelP[i], marketP: marketP ? marketP[i] : null, winP: winP[i],
       tnsOdds: race.odds ? num(race.odds.tns[String(p.carNo)]) : null,
     }));
     const ranked = riders.slice().sort((a, b) => b.winP - a.winP);

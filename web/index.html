@@ -307,7 +307,7 @@ async function drawReview() {
   const rows = rs.map((race) => {
     const out = predOf(race), h = hitOf(race.result);
     const pay = (l) => l.reduce((t, x) => t + payOf(race.result, x), 0);
-    const p2 = pay(A.exactaPicks(out).slice(0, 3)), p3 = pay(out.trifecta.slice(0, 5)), e2 = p2 > 0, e3 = p3 > 0;
+    const p2 = pay(A.exactaPicks(out).slice(0, 3)), p3 = pay(A.trifectaPicks(out).slice(0, 5)), e2 = p2 > 0, e3 = p3 > 0;
     const s = out.hasMarket ? A.safeBets(view.sb === "rtw" ? out.exacta : out.trifecta, bud, "p", 1.1) : null;
     const sh = s && s.bets.find((b) => isHit(b, h)), sp = s ? safePay(s, race.result) : 0;
     const mk = out.exacta.filter((x) => x.odds).sort((x, y) => x.odds - y.odds).slice(0, 3);
@@ -443,7 +443,7 @@ function render() {
     <p class="stat">${stat}${trialDone ? "" : "、試走前"}</p>`;
 
   // 結論
-  const ex = A.exactaPicks(out).slice(0, 3), tri = out.trifecta.slice(0, 5);
+  const ex = A.exactaPicks(out).slice(0, 3), tri = A.trifectaPicks(out).slice(0, 5);
   const val = out.hasMarket ? valuePicks(out.exacta, 3).filter((x) => !ex.some((y) => y.combo.join() === x.combo.join())) : [];
   const ana = A.longshots(out, 3);
   const H = hitOf(race.result);
@@ -494,7 +494,7 @@ function render() {
   const pY = h; h = "";
 
   // 買い目
-  const list = view.bet === "rtw" ? A.exactaPicks(out) : out.trifecta;
+  const list = view.bet === "rtw" ? A.exactaPicks(out) : A.trifectaPicks(out);
   const nPts = view.bet === "rtw" ? settings.points2 : settings.points3;
   const byP = view.sort === "p";
   const rows = (byP ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, Math.max(nPts, 1) + 5);
@@ -510,7 +510,7 @@ function render() {
   const evs = buy.filter((x) => x.ev !== null);
   const ret = evs.length ? evs.reduce((s, x) => s + x.ev, 0) / evs.length : null;
   h += `</tbody></table><div class="sum"><span>${buy.length}点のどれかが当たる確率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>期待回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
-    <p class="note">当たる確率＝その組がそのまま決まる確率${view.bet === "rtw" ? "（3連単と単勝のオッズから計算）。推奨順は、当たりやすさと、オッズの割の良さの両方を見た順です（過去約4.3万レースで上位3点の的中43%・回収率79%。100%は超えません）" : "（アプリの予想）"}。妙味＝アプリの確率÷人気の確率（青緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
+    <p class="note">当たる確率＝その組がそのまま決まる確率${view.bet === "rtw" ? "（3連単と単勝のオッズから計算）。推奨順は、当たりやすさと、オッズの割の良さの両方を見た順です（過去約4.3万レースで上位3点の的中43%・回収率79%。100%は超えません）" : "（2連単の確率と、3着に残りやすさから計算）。推奨順の上位5点は、過去約3.7万レースで的中30%・回収率71%です。100%は超えません"}。妙味＝アプリの確率÷人気の確率（青緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
 
   const pB = ticketSection([["3連単", tri], ["2連単", ex], ["中穴の2連単", val], ["大穴の3連単", ana]], out, H) + torigami(ex, tri, out) + verdict(ad) + cheapSection(out, J) + h + anaSection(ana); h = "";
 
