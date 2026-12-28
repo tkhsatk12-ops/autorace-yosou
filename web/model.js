@@ -25,7 +25,7 @@
 
   // 表示用のまとまり → 中の特徴量
   const FACTORS = [
-    { key: "trial", label: "試走", feats: ["trial", "pred", "trialUp", "hc"], desc: "試走タイム、ハンデ距離込みの予想タイム、普段の試走との差、ハンデ" },
+    { key: "trial", label: "試走", feats: ["trial", "trialGap", "trialLead", "pred", "trialUp", "hc"], desc: "試走タイム、ハンデ距離込みの予想タイム、普段の試走との差、ハンデ" },
     { key: "raceTime", label: "競走T", feats: ["raceT", "best90"], desc: "同じ走路状態での最近の競走タイム、90日の最高タイム" },
     { key: "recent", label: "近況", feats: ["recent", "r2_10", "r3_10"], desc: "直近10走の着順と連対率" },
     { key: "record", label: "成績", feats: ["r1", "r2", "r3", "rank", "win90", "dev", "age", "mark"], desc: "通算の勝率・連対率、ランク、公式の印など" },
@@ -39,6 +39,7 @@
 
   const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
   const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const isWet = (code) => WET_CODES.includes(Number(code));
   const MARK = { "0": 4, "1": 3, "2": 2, "3": 1 };
 
@@ -121,6 +122,13 @@
     players.forEach((p, i) => { const h = p.handicap || 0; (lines[h] = lines[h] || []).push(i); });
     Object.values(lines).forEach((l) => l.sort((a, b) => players[a].carNo - players[b].carNo));
     const stOf = (i) => rows[i].f.st;
+    // 試走の実際の秒差。レース内の標準化だと、0.01秒差のレースも0.1秒差のレースも同じ大きさになってしまうため
+    const tr = rows.map((r) => r.f.trial), mt = mean(tr.filter((t) => t !== null));
+    rows.forEach((r, i) => {
+      const o = tr.filter((t, j) => j !== i && t !== null);
+      r.x.trialGap = tr[i] === null ? 0 : clamp(mt - tr[i], -0.1, 0.1) / 0.03;                        // 平均より何秒速いか
+      r.x.trialLead = tr[i] === null || !o.length ? 0 : clamp(Math.min(...o) - tr[i], 0, 0.06) / 0.02;  // 単独で一番速いときの、2番手との差
+    });
     players.forEach((p, i) => {
       const h = p.handicap || 0, line = lines[h], k = line.indexOf(i);
       const f10 = lines[h - 10] || [], f20 = lines[h - 20] || [];
@@ -167,10 +175,12 @@
     });
   }
 
+  const RAW = ["trialGap", "trialLead"];  // 標準化しないで使う
   // レース内で標準化 (欠損は平均扱い=0)
   function standardize(rows, feats) {
     const Z = rows.map(() => ({}));
     for (const k of feats) {
+      if (RAW.includes(k)) { rows.forEach((r, i) => (Z[i][k] = r.x[k] ?? 0)); continue; }
       const v = rows.map((r) => r.x[k]);
       const ok = v.filter((t) => t !== null && t !== undefined);
       const m = mean(ok) ?? 0;
@@ -204,6 +214,13 @@
     list.forEach((x, i) => { x.p = Math.exp(lu[i] - Lu); x.ev = x.odds ? x.p * x.odds : null; x.edge = x.pm / x.p; });
   }
 
+  // オッズなしの予想は、効く要素が場面で違うので重みを分ける: 湿 / ハンデが全員同じ (SGなど) / 試走前。オッズありでは差がなかった
+  function noMktFor(players, rows, wet) {
+    const alt = COEF.noMktAlt || {}, pre = rows.every((r) => r.f.trial === null), flat = new Set(players.map((p) => p.handicap || 0)).size === 1;
+    const k = wet ? "wet" : flat ? "flat" : pre ? "" : null;
+    return (k !== null && alt[pre ? "pre" + k : k]) || COEF.noMkt;
+  }
+
   function predict(race, settings) {
     const S = Object.assign({}, DEFAULT_SETTINGS, settings || {});
     S.w = Object.assign({}, DEFAULT_SETTINGS.w, (settings || {}).w || {});
@@ -213,8 +230,7 @@
     const players = prog.players.filter((p) => !p.absent);
     const feats = addStructure(players, players.map((p) => features(p, prog, wet, distance)), wet);
     const mlp = marketLogP(players, race.odds);
-    // 湿走路は試走より湿の得意さが効くので、オッズなしの予想は湿だけで学んだ重みを使う (オッズありでは差がなかった)
-    const NO = (wet && COEF.noMktWet) || COEF.noMkt;
+    const NO = noMktFor(players, feats, wet);
     const C = mlp ? COEF.withMkt : NO;
     const keys = Object.keys(C.beta);
     const Z = standardize(feats, keys.filter((k) => k !== "mkt"));
@@ -323,7 +339,7 @@
 
   const setScores = (s) => { SCORES = s; };
 
-  const api = { setScores, startX, startPredict, setStartCoef, START_FEATS, activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
+  const api = { setScores, noMktFor, startX, startPredict, setStartCoef, START_FEATS, activeFactors, predict, features, addStructure, standardize, marketLogP, DEFAULT_SETTINGS, FACTORS, SITUATION, isWet, rankOrdinal, COEF };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouModel = api;
 })(typeof window !== "undefined" ? window : globalThis);

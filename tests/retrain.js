@@ -178,7 +178,7 @@ const final = trainWin(P.all, featsNo, featsMk);
 final.combo = trainCombo(races, final);
 const coef = {
   trainedAt: new Date().toISOString().slice(0, 10), mode, races: races.length, from: races[0].date, to: last,
-  lam2: final.lam2, lam3: final.lam3, withMkt: final.withMkt, noMkt: final.noMkt, noMktWet: cur.noMktWet, combo: final.combo,  // 湿専用の重みは半年では学べないので引き継ぐ
+  lam2: final.lam2, lam3: final.lam3, withMkt: final.withMkt, noMkt: final.noMkt, noMktAlt: cur.noMktAlt, combo: final.combo,  // 場面別の重みは半年では学べないので引き継ぐ
   windowScore: { from: winFrom, n: cand.s.n, ll: +cand.s.ll.toFixed(4), llMkt: +cand.s.llMkt.toFixed(4) },
 };
 log("新しい係数:", JSON.stringify({ noMkt: coef.noMkt.beta, withMkt: coef.withMkt.beta, combo: coef.combo }));

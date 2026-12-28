@@ -11,7 +11,7 @@ const path = require("path");
 const M = require("../web/model.js");
 const { loadRaces } = require("./backtest.js");
 
-const CANDS = ["trial", "hc", "pred", "trialUp", "raceT", "best90", "recent", "r2_10", "r3_10",
+const CANDS = ["trial", "trialGap", "trialLead", "hc", "pred", "trialUp", "raceT", "best90", "recent", "r2_10", "r3_10",
   "r1", "r2", "r3", "cond", "apt", "st", "rank", "dev", "mark", "age", "win90",
   "blk10", "blk20", "slot", "stFront", "nLine", "free", "outBehindIn", "pSt", "pCatch", "pWet", "catchBlk"];
 
