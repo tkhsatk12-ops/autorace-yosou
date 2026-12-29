@@ -512,7 +512,7 @@ function render() {
   h += `</tbody></table><div class="sum"><span>${buy.length}点のどれかが当たる確率<b>${pct(hit, 0)}%</b></span>${ret !== null ? `<span>期待回収率<b>${pct(ret, 0)}%</b></span>` : ""}</div>
     <p class="note">当たる確率＝その組がそのまま決まる確率${view.bet === "rtw" ? "（3連単と単勝のオッズから計算）。推奨順は、当たりやすさと、オッズの割の良さの両方を見た順です（過去約4.3万レースで上位3点の的中43%・回収率79%。100%は超えません）" : "（2連単の確率と、3着に残りやすさから計算）。推奨順の上位5点は、過去約3.7万レースで的中30%・回収率71%です。100%は超えません"}。妙味＝アプリの確率÷人気の確率（青緑は人気より評価が高い）。期待回収率＝確率×オッズの平均で、100%なら損得なし。点線より下は点数外。</p></section>`;
 
-  const pB = ticketSection([["3連単", tri], ["2連単", ex], ["中穴の2連単", val], ["大穴の3連単", ana]], out, H) + torigami(ex, tri, out) + verdict(ad) + cheapSection(out, J) + h + anaSection(ana); h = "";
+  const pB = ticketSection([["3連単", tri], ["2連単", ex], ["中穴の2連単", val], ["大穴の3連単", ana]], out, H) + torigami(ex, tri, out) + verdict(ad) + cheapSection(out, J) + h + thirdSection(out) + anaSection(ana); h = "";
 
   // 負けない買い方
   const pS = safeSection(out);
@@ -557,7 +557,19 @@ function anaSection(ana) {
   const H = hitOf(race.result);
   return `<section><h3>大穴枠<small>お楽しみ・少額で</small></h3><table class="bets"><thead><tr><th>組番</th><th>オッズ</th><th>当たる確率</th></tr></thead><tbody>${ana.map((x) =>
     `<tr class="${race.result && isHit(x, H) ? "hit" : ""}"><td>${combo(x.combo)}</td><td class="n">${fx(OD(x), 1)}${mv(x)}</td><td class="n">${pct(x.p, 2)}%</td></tr>`).join("")}</tbody></table>
-    <p class="note">3連単100〜300倍の中から、アプリの予想順に3点。過去の回収率は82〜89%で、当たるのは約55レースに1回。得をする買い方ではないので、遊びの範囲で。</p></section>`;
+    <p class="note">3連単100〜300倍の中から、アプリの予想順に3点。過去約4.9万レースの回収率は64%で、当たるのは約70レースに1回。得をする買い方ではないので、遊びの範囲で。</p></section>`;
+}
+
+// 3着固定 (お楽しみ): おすすめの1人と、他の選手を固定した場合
+function thirdSection(out) {
+  const l = A.thirdFixed(out), best = l.find((x) => x.pick);
+  if (!l.length) return "";
+  const H = hitOf(race.result);
+  const row = (x) => `<tr class="${race.result && x.bets.some((b) => isHit(b, H)) ? "hit" : ""}"><td class="n"><b>${x.heads.join("")}-${x.heads.join("")}-${x.carNo}</b></td><td class="n">${fx(Math.min(...x.bets.map(OD)), 0)}倍</td><td class="n">${pct(x.p, 1)}%</td></tr>`;
+  const table = (r) => `<table class="bets"><thead><tr><th>買い目（6点）</th><th>最低オッズ</th><th>どれか当たる確率</th></tr></thead><tbody>${r.map(row).join("")}</tbody></table>`;
+  return `<section><h3>3着固定<small>穴狙い・少額で</small></h3>${best ? `<p><b>${best.carNo}番 ${esc(out.riders.find((r) => r.carNo === best.carNo).name)}</b> を3着に固定</p>` + table([best]) : `<p>最低オッズが30倍以上になる選手がいません。</p>`}
+    <details id="thd" ${view.thd ? "open" : ""}><summary>他の選手を3着に固定</summary>${table(l.filter((x) => x !== best))}</details>
+    <p class="note">146-146-5なら、1着と2着が1・4・6、3着が5の6点。1着と2着は、残りの選手の本命3人です。おすすめは最低オッズ30倍以上で、期待値が一番高い選手。過去約4.8万レースでは当たるのは約24レースに1回、平均配当は約9,100円、回収率は65%でした。最低200倍以上にすると約250レースに1回、回収率は30%まで下がります。</p></section>`;
 }
 
 // 予想を固定したあとの、狙い目の組の今の期待値 (判定そのものは変えない)。買えないとき・固定前は null
@@ -762,7 +774,7 @@ document.addEventListener("click", (e) => {
   else if (b.id === "reset") { settings = JSON.parse(JSON.stringify(M.DEFAULT_SETTINGS)); save(); drawSettings(); document.querySelector("#settings details").open = true; if (race) render(); drawReview(); }
 });
 document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("tr.r")) { e.preventDefault(); const c = e.target.dataset.c; e.target.click(); document.querySelector(`tr.r[data-c="${c}"]`)?.focus(); } });
-document.addEventListener("toggle", (e) => { if (e.target.id === "rvd") view.rvOpen = e.target.open; else if (e.target.id === "refd") view.ref = e.target.open; }, true);
+document.addEventListener("toggle", (e) => { if (e.target.id === "rvd") view.rvOpen = e.target.open; else if (e.target.id === "refd") view.ref = e.target.open; else if (e.target.id === "thd") view.thd = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (e.target.id !== "budget") return;
   const v = Math.max(100, Math.round(Number(e.target.value) / 100) * 100 || 1000);

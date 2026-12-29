@@ -19,3 +19,13 @@ const odd = tri.map((x) => (x.combo.join() === "4,3,2" ? { ...x, odds: 5000 } : 
 const m = A.trifectaPicks(out({ trifecta: odd }));
 assert(m.every((x) => Number.isFinite(x.p)) && !m.slice(0, 5).some((x) => x.combo.join() === "4,3,2"));
 console.log("OK");
+// 3着固定: 固定した人は頭に入らない・6点・最低オッズは6点の最小・おすすめは30倍以上から1人だけ
+const ranked = C.map((c) => ({ carNo: c }));
+const th = A.thirdFixed(out({ ranked }));
+assert.deepStrictEqual(th.map((x) => x.carNo), C);
+assert.deepStrictEqual(th[0].heads, [2, 3, 4]);
+assert(th.every((x) => x.bets.length === 6 && x.bets.every((b) => b.combo[2] === x.carNo) && x.minOdds === Math.min(...x.bets.map((b) => b.odds))));
+const hi = A.thirdFixed(out({ ranked, trifecta: tri.map((x) => ({ ...x, odds: x.odds * 10 })) }));
+assert(hi.filter((x) => x.pick).length === 1 && hi.find((x) => x.pick).minOdds >= 30);
+assert.deepStrictEqual(A.thirdFixed(out({ ranked, hasMarket: false })), []);
+console.log("OK 3着固定");

@@ -229,13 +229,29 @@
   }
 
   // 大穴枠 (お楽しみ): 3連単100〜300倍の中から、アプリの予想順に3点。
-  // 前期1092R 的中1.8%・回収89% / 後期667R 的中1.8%・回収82%（約55レースに1回の的中）
+  // 2020〜26年 48,784R: 的中1.4%・回収率64%（約70レースに1回の的中）
   function longshots(out, n) {
     if (!out.hasMarket) return [];
     return out.trifecta.filter((x) => x.odds >= 100 && x.odds < 300).slice(0, n || 3);
   }
 
-  const api = { advise, safeBets, allocate, judge, exactaPicks, trifectaPicks, valueExacta, cheapExacta, longshots };
+  // 3着固定 (お楽しみ): 選手ごとに「その人が3着・1着2着は残りの本命3人」の6点。pick = 最低オッズ30倍以上で期待値が一番高い人
+  // 2020〜26年 48,319R: 的中4.2%・回収率65%・平均配当 約9,100円。最低100倍以上に絞ると1.1%・47%、200倍以上だと0.4%・30%。
+  function thirdFixed(out) {
+    const T = trifectaPicks(out), m = new Map(T.map((x) => [x.combo.join("-"), x])), rk = out.ranked.map((r) => r.carNo);
+    if (!out.hasMarket || T[0]?.ev === undefined) return [];
+    const l = rk.map((carNo) => {
+      const heads = rk.filter((c) => c !== carNo).slice(0, 3);
+      const bets = heads.flatMap((a) => heads.filter((b) => b !== a).map((b) => m.get(`${a}-${b}-${carNo}`))).filter((x) => x && x.odds);
+      const sum = (k) => bets.reduce((s, x) => s + x[k], 0);
+      return { carNo, heads: heads.slice().sort((a, b) => a - b), bets, minOdds: Math.min(...bets.map((x) => x.odds)), p: sum("p"), ev: sum("ev") / bets.length };
+    }).filter((x) => x.bets.length === 6);
+    const best = l.filter((x) => x.minOdds >= 30).sort((a, b) => b.ev - a.ev)[0];
+    if (best) best.pick = true;
+    return l;
+  }
+
+  const api = { advise, safeBets, allocate, judge, exactaPicks, trifectaPicks, valueExacta, cheapExacta, longshots, thirdFixed };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);
