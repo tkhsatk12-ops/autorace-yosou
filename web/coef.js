@@ -1,46 +1,46 @@
-// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2026-12-27, 1891レース)
+// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2026-12-28, 1911レース)
 (function (root) {
   const COEF = {
-  "trainedAt": "2026-12-27",
+  "trainedAt": "2026-12-29",
   "mode": "light",
-  "races": 1891,
+  "races": 1911,
   "from": "2026-10-01",
-  "to": "2026-12-27",
+  "to": "2026-12-28",
   "lam2": 0.8,
   "lam3": 0.7,
   "withMkt": {
     "beta": {
-      "mkt": 0.8799,
-      "pred": 0.2656,
-      "apt": 0.0837,
-      "nLine": 0.0556,
-      "outBehindIn": -0.0555,
-      "pWet": 0.1658
+      "mkt": 0.8803,
+      "pred": 0.2621,
+      "apt": 0.0843,
+      "nLine": 0.0514,
+      "outBehindIn": -0.0575,
+      "pWet": 0.1748
     }
   },
   "noMkt": {
     "beta": {
-      "pred": 0.4122,
-      "cond": 0.1098,
-      "recent": 0.2649,
-      "trial": -0.0171,
-      "hc": -0.4957,
-      "apt": 0.1071,
-      "r1": 0.1888,
-      "age": -0.0593,
-      "blk10": -0.2184,
-      "blk20": -0.1024,
-      "slot": 0.1476,
-      "stFront": 0.022,
-      "nLine": 0.0724,
-      "free": 0.0292,
-      "pSt": 0.1312,
-      "pCatch": 0.0794,
-      "pWet": 0.2904,
-      "catchBlk": 0.1899,
-      "outBehindIn": -0.0467,
-      "trialGap": 0.5517,
-      "trialLead": 0.1436
+      "pred": 0.4172,
+      "cond": 0.1654,
+      "recent": 0.2068,
+      "trial": -0.0345,
+      "hc": -0.522,
+      "apt": 0.1091,
+      "r1": 0.1539,
+      "age": -0.0693,
+      "blk10": -0.177,
+      "blk20": -0.0615,
+      "slot": 0.1492,
+      "stFront": 0.0358,
+      "nLine": 0.0719,
+      "free": 0.1103,
+      "pSt": 0.1544,
+      "pCatch": 0.1124,
+      "pWet": 0.2669,
+      "catchBlk": 0.1947,
+      "outBehindIn": -0.0679,
+      "trialGap": 0.6043,
+      "trialLead": 0.1895
     }
   },
   "noMktAlt": {
@@ -202,10 +202,10 @@
     }
   },
   "windowScore": {
-    "from": "2026-12-14",
+    "from": "2026-12-15",
     "n": 282,
-    "ll": -6.6525,
-    "llMkt": -6.6473
+    "ll": -6.6482,
+    "llMkt": -6.6414
   }
 };
   if (typeof module !== "undefined" && module.exports) module.exports = COEF;
