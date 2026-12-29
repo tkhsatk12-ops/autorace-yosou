@@ -29,3 +29,9 @@ const hi = A.thirdFixed(out({ ranked, trifecta: tri.map((x) => ({ ...x, odds: x.
 assert(hi.filter((x) => x.pick).length === 1 && hi.find((x) => x.pick).minOdds >= 30);
 assert.deepStrictEqual(A.thirdFixed(out({ ranked, hasMarket: false })), []);
 console.log("OK 3着固定");
+// 危ない本命: 人気30%以上・予想が20ポイント以上低い・試走が速い選手が2人以上、の全部がそろったときだけ
+const R3 = (o) => ({ hasMarket: true, riders: [{ carNo: 1, name: "a", marketP: 0.5, modelP: 0.25, f: { trial: 3.35 }, ...o }, { carNo: 2, marketP: 0.3, modelP: 0.4, f: { trial: 3.33 } }, { carNo: 3, marketP: 0.2, modelP: 0.35, f: { trial: 3.34 } }] });
+assert.strictEqual(A.shakyFav(R3()).faster, 2);
+for (const o of [{ modelP: 0.35 }, { f: { trial: 3.33 } }, { f: { trial: null } }]) assert.strictEqual(A.shakyFav(R3(o)), null);
+assert.strictEqual(A.shakyFav({ ...R3(), hasMarket: false }), null);
+console.log("OK 危ない本命");

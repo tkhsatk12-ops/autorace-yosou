@@ -251,7 +251,16 @@
     return l;
   }
 
-  const api = { advise, safeBets, allocate, judge, exactaPicks, trifectaPicks, valueExacta, cheapExacta, longshots, thirdFixed };
+  // 危ない本命: 1番人気 (30%以上) なのに、試走が自分より速い選手が2人以上いて、オッズなしの予想が人気より20ポイント以上低い
+  function shakyFav(out) {
+    if (!out.hasMarket) return null;
+    const r = out.riders.reduce((a, b) => (b.marketP > a.marketP ? b : a));
+    if (r.f.trial === null || r.marketP < 0.3 || r.marketP - r.modelP < 0.2) return null;
+    const faster = out.riders.filter((x) => x.f.trial !== null && x.f.trial < r.f.trial).length;
+    return faster >= 2 ? { carNo: r.carNo, name: r.name, marketP: r.marketP, faster } : null;
+  }
+
+  const api = { advise, safeBets, allocate, judge, exactaPicks, trifectaPicks, valueExacta, cheapExacta, longshots, thirdFixed, shakyFav };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.YosouAdvisor = api;
 })(typeof window !== "undefined" ? window : globalThis);
