@@ -1,46 +1,31 @@
-// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2026-12-30, 1951レース)
+// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2026-12-31, 1971レース)
 (function (root) {
   const COEF = {
-  "trainedAt": "2026-12-30",
-  "mode": "light",
-  "races": 1951,
+  "trainedAt": "2026-12-31",
+  "mode": "full",
+  "races": 1971,
   "from": "2026-10-01",
-  "to": "2026-12-30",
+  "to": "2026-12-31",
   "lam2": 0.8,
-  "lam3": 0.7,
+  "lam3": 0.65,
   "withMkt": {
     "beta": {
-      "mkt": 0.8902,
-      "pred": 0.2522,
-      "apt": 0.0809,
-      "nLine": 0.0508,
-      "outBehindIn": -0.054,
-      "pWet": 0.1717
+      "mkt": 1.0297,
+      "pWet": 0.1491
     }
   },
   "noMkt": {
     "beta": {
-      "pred": 0.4154,
-      "cond": 0.1625,
-      "recent": 0.2141,
-      "trial": -0.0382,
-      "hc": -0.5254,
-      "apt": 0.1073,
-      "r1": 0.1579,
-      "age": -0.0699,
-      "blk10": -0.1877,
-      "blk20": -0.0637,
-      "slot": 0.1558,
-      "stFront": 0.0375,
-      "nLine": 0.066,
-      "free": 0.1013,
-      "pSt": 0.1482,
-      "pCatch": 0.1167,
-      "pWet": 0.2676,
-      "catchBlk": 0.1978,
-      "outBehindIn": -0.0635,
-      "trialGap": 0.6103,
-      "trialLead": 0.1815
+      "trialGap": 0.9889,
+      "mark": 0.3412,
+      "hc": -0.764,
+      "pWet": 0.2624,
+      "r1": 0.2533,
+      "catchBlk": 0.2698,
+      "free": 0.1741,
+      "st": 0.055,
+      "outBehindIn": -0.0766,
+      "rank": 0.1196
     }
   },
   "noMktAlt": {
@@ -193,8 +178,8 @@
   },
   "combo": {
     "rtw": {
-      "a": 0.9,
-      "b": 0.2
+      "a": 1,
+      "b": 0.1
     },
     "rt3": {
       "a": 1,
@@ -202,10 +187,10 @@
     }
   },
   "windowScore": {
-    "from": "2026-12-17",
+    "from": "2026-12-18",
     "n": 282,
-    "ll": -6.6422,
-    "llMkt": -6.6355
+    "ll": -6.7044,
+    "llMkt": -6.7036
   }
 };
   if (typeof module !== "undefined" && module.exports) module.exports = COEF;
