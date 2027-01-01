@@ -1,31 +1,31 @@
-// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2026-12-31, 1971レース)
+// tests/retrain.js が過去レースから自動生成した係数 (2026-10-01〜2027-01-01, 1983レース)
 (function (root) {
   const COEF = {
-  "trainedAt": "2026-12-31",
+  "trainedAt": "2027-01-01",
   "mode": "full",
-  "races": 1971,
+  "races": 1983,
   "from": "2026-10-01",
-  "to": "2026-12-31",
+  "to": "2027-01-01",
   "lam2": 0.8,
   "lam3": 0.65,
   "withMkt": {
     "beta": {
-      "mkt": 1.0297,
-      "pWet": 0.1491
+      "mkt": 1.0304,
+      "pWet": 0.1439
     }
   },
   "noMkt": {
     "beta": {
-      "trialGap": 0.9889,
-      "mark": 0.3412,
-      "hc": -0.764,
-      "pWet": 0.2624,
-      "r1": 0.2533,
-      "catchBlk": 0.2698,
-      "free": 0.1741,
-      "st": 0.055,
-      "outBehindIn": -0.0766,
-      "rank": 0.1196
+      "trialGap": 0.9879,
+      "mark": 0.3386,
+      "hc": -0.7645,
+      "pWet": 0.2564,
+      "r1": 0.2544,
+      "catchBlk": 0.2692,
+      "free": 0.1729,
+      "st": 0.0556,
+      "outBehindIn": -0.0762,
+      "rank": 0.1219
     }
   },
   "noMktAlt": {
@@ -187,10 +187,10 @@
     }
   },
   "windowScore": {
-    "from": "2026-12-18",
-    "n": 282,
-    "ll": -6.7044,
-    "llMkt": -6.7036
+    "from": "2026-12-19",
+    "n": 274,
+    "ll": -6.6376,
+    "llMkt": -6.6374
   }
 };
   if (typeof module !== "undefined" && module.exports) module.exports = COEF;
